@@ -22,6 +22,10 @@ spec:
       labels:
         app: factory-intake
     spec:
+      # No Service-link env vars: the Service is named `factory-intake`, so Kubernetes would inject
+      # FACTORY_INTAKE_PORT=tcp://<ip>:8080 — the same name as the service's own port setting, which
+      # it then fails to parse (crash-loop on first deploy, 2026-11-29).
+      enableServiceLinks: false
       # pi3-worker-2 has 1 GB RAM and is excluded from most workloads.
       affinity:
         nodeAffinity:
