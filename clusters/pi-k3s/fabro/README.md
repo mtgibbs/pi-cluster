@@ -10,7 +10,7 @@ coding worker; it replaces neither.
 - Image: `ghcr.io/fabro-sh/fabro:0.421.0-nightly.0`, pinned by digest (multi-arch, incl. arm64)
 - Model: `hot-coder` — qwen on the Beelink via LiteLLM, `https://ai.lab.mtgibbs.dev/v1`
 - Sandboxes: rootless Docker (`docker:29.10.0-dind-rootless`) as an **unprivileged** sidecar in the
-  same pod; environment `gated-docker` (`python:3.12-bookworm`); one run at a time
+  same pod; environment `gated-docker` (`python:3.12-bookworm`); two runs at a time
 - Where: namespace `fabro`, one StatefulSet pod on pi5-worker-2 (`harness-fleet=true`)
 
 ## Review this first
@@ -87,8 +87,8 @@ prefer fixing that piece.
 **(c) Sandbox CPU and memory limits are not enforced.** Rootless Docker here runs without cgroup
 delegation (`Cgroup Driver: none`). An environment's `resources` (2 CPU / 2GB for `gated-docker`)
 are accepted and ignored — measured: a container started with `--memory 64m --cpus 1` saw the
-sidecar's 3Gi / 3 CPU. The only bound is the `dind` container's own limit — 3 CPU / 3Gi for
-all sandboxes together — which is also why `max_concurrent_runs = 1`. Its image store is an
+sidecar's whole limit. The only bound is the `dind` container's own limit — 3 CPU / 5Gi for
+all sandboxes together (3Gi while `max_concurrent_runs` was 1; raised with it to 2 on 2026-11-30). Its image store is an
 `emptyDir` capped at 8Gi on the node's disk; exceeding that evicts the pod. Finished sandbox
 containers were seen left behind (stopped, not removed), so expect that space to grow between pod
 restarts.

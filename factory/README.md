@@ -262,7 +262,7 @@ the `#` in the qid). To revise instead, type a note in the UI or send `{"kind":"
 - No spend cap; visit and retry limits are the only bound.
 - Sandbox CPU/memory limits are not enforced (rootless Docker without cgroups).
 - The sandbox holds an all-repo token until a GitHub App replaces it.
-- **One run at a time.** The server runs one run at a time, and a run holds its slot while it
+- **Two runs at a time.** The server runs two runs at once (one until 2026-11-30), and a run holds its slot while it
   waits at a human gate or for CI (`wait_checks` can take up to 45 min; review-hub alone
   takes ~9). Queue depth is the throughput limit.
 - **The token is visible to every stage, agents included.** `GITHUB_TOKEN` is set in the

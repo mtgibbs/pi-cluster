@@ -31,11 +31,13 @@ prefix = "artifacts"
 [server.artifacts.local]
 root = "/storage/objects"
 
-# One run at a time: the sandbox shares a Pi with other workloads, and rootless Docker cannot
-# enforce per-sandbox CPU/memory limits (no cgroup delegation) — the dind container's own limits
-# are the only bound, so concurrency is what keeps runs from starving each other.
+# Two runs at a time (was 1 until 2026-11-30). Rootless Docker cannot enforce per-sandbox
+# CPU/memory limits (no cgroup delegation), so the dind container's own limits (statefulset.yaml)
+# are the only bound on BOTH sandboxes together; they were raised with this. Model calls from both
+# runs still share the one Beelink GPU (hot-coder), so the gain is mostly overlap with cloud-model
+# stages and git/test work, not 2x. Back to 1 if the node shows memory pressure.
 [server.scheduler]
-max_concurrent_runs = 1
+max_concurrent_runs = 2
 
 # Docker only. `local` would run agent tools directly in the Fabro server container (which holds
 # the vault); `daytona` is a cloud service.
