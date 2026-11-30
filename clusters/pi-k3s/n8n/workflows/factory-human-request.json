@@ -1,0 +1,154 @@
+{
+  "name": "Factory — human request → intake",
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "85A3CDCF-7FD7-5CE7-B3C1-F178757F9D63",
+      "name": "Request Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "390A4905-18D3-568C-8CC5-8935905CDEE4",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "factory-request",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ON_IMPORT_factory_intake_token",
+          "name": "factory-intake-token"
+        }
+      }
+    },
+    {
+      "id": "D7C7D255-A15A-5CDC-A4C4-F80B8D177BDD",
+      "name": "As Human Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// A person's request for the factory (laptop/curl) -> one intake request (docs/design/factory-intake.md).\n// The caller is authenticated by the webhook's bearer; whatever it sends, the request goes in as\n// source.kind=human, so a person can never pose as a research agent. The intake validates the rest.\nconst body = ($input.first().json || {}).body;\nif (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('factory-request: no JSON body');\nconst KEYS = ['v', 'target', 'dedupe_key', 'title', 'severity', 'problem'];\nconst req = {};\nfor (const k of KEYS) if (k in body) req[k] = body[k];\nconst ref = body.source && typeof body.source.ref === 'string' ? body.source.ref : '';\nreq.source = ref ? { kind: 'human', ref } : { kind: 'human' };\nreturn [{ json: { url: 'http://factory-intake.fabro.svc.cluster.local:8080/requests', body: req } }];\n"
+      }
+    },
+    {
+      "id": "03DDFBCC-3E0C-528B-90B3-571008882ACF",
+      "name": "Send to Factory",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ON_IMPORT_factory_intake_token",
+          "name": "factory-intake-token"
+        }
+      }
+    },
+    {
+      "id": "F36B8BC5-8BC6-557E-852D-1B85D28ACD21",
+      "name": "Intake Answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// The intake's answer, passed back to the caller with the intake's own status code (202/409/422/...).\nconst r = $input.first().json || {};\nconst status = Number(r.statusCode) || 502;\nconst out = r.body && typeof r.body === 'object' ? r.body : { error: 'intake_unreachable', detail: String(r.body || r.error || '').slice(0, 500) };\nreturn [{ json: { status, ...out } }];\n"
+      }
+    },
+    {
+      "id": "94A91EA5-D3D3-5F54-9C2E-F56259C35947",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Request Webhook": {
+      "main": [
+        [
+          {
+            "node": "As Human Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "As Human Request": {
+      "main": [
+        [
+          {
+            "node": "Send to Factory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to Factory": {
+      "main": [
+        [
+          {
+            "node": "Intake Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Intake Answer": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

@@ -125,4 +125,41 @@ let envelope;
   assert.throws(() => run('factory-result-format.js', { body: { event: 'other' } }));
   ok('factory-result pushes started / finished / held');
 }
+// ---------------------------------------------------------------- factory-human-request (a person's request)
+{
+  const hr = JSON.parse(fs.readFileSync(path.join(WF, 'factory-human-request.json'), 'utf8'));
+  const node = name => hr.nodes.find(x => x.name === name);
+  const wh = node('Request Webhook');
+  assert.strictEqual(wh.parameters.authentication, 'headerAuth');
+  assert.strictEqual(wh.parameters.responseMode, 'responseNode', 'the caller gets the intake answer back');
+  assert.strictEqual(wh.credentials.httpHeaderAuth.name, 'factory-intake-token');
+  assert.strictEqual(node('As Human Request').parameters.jsCode, fs.readFileSync(path.join(SRC, 'factory-human-request.js'), 'utf8'));
+  assert.strictEqual(node('Intake Answer').parameters.jsCode, fs.readFileSync(path.join(SRC, 'factory-human-response.js'), 'utf8'));
+  assert.strictEqual(node('Send to Factory').credentials.httpHeaderAuth.name, 'factory-intake-token');
+  assert.strictEqual(node('Send to Factory').parameters.options.response.response.neverError, true);
+  const chain = ['Request Webhook', 'As Human Request', 'Send to Factory', 'Intake Answer', 'Respond'];
+  chain.slice(0, -1).forEach((a, i) => assert.deepStrictEqual(hr.connections[a].main[0].map(c => c.node), [chain[i + 1]]));
+  ok('human-request workflow JSON matches its sources and wiring');
+
+  const req = { v: 1, target: 'pi-cluster-mcp', dedupe_key: sha('human|pi-cluster-mcp|x'), title: 'get_subtitle_history fails on HTML',
+    severity: 'low', problem: { found: 'BAZARR_ERROR Unexpected token <', proposed_change: 'call the JSON API' },
+    source: { kind: 'agent', agent: 'ops-investigator', run_id: 'r1', ref: 'https://github.com/mtgibbs/pi-cluster-mcp/issues/31' }, junk: 1 };
+  const out = run('factory-human-request.js', { body: req })[0].json;
+  assert.deepStrictEqual(out.body.source, { kind: 'human', ref: 'https://github.com/mtgibbs/pi-cluster-mcp/issues/31' },
+    'a person cannot pose as an agent');
+  assert.ok(!('junk' in out.body));
+  assert.strictEqual(out.url, 'http://factory-intake.fabro.svc.cluster.local:8080/requests');
+  assert.throws(() => run('factory-human-request.js', { body: [] }));
+  const dir = fs.mkdtempSync(path.join(process.env.CLAUDE_CODE_TEMP_DIR || require('os').tmpdir(), 'fh-'));
+  fs.writeFileSync(path.join(dir, 'r.json'), JSON.stringify(out.body));
+  const dry = execFileSync('python3', [path.join(ROOT, 'factory/intake/service.py'), 'dry-run', path.join(dir, 'r.json')], { encoding: 'utf8' });
+  assert.match(dry, /origin = "human"/);
+  fs.rmSync(dir, { recursive: true });
+  ok('a person\'s request goes in as human and the intake accepts it (dry run)');
+
+  const ans = j => run('factory-human-response.js', j)[0].json;
+  assert.deepStrictEqual(ans({ statusCode: 202, body: { state: 'parked' } }), { status: 202, state: 'parked' });
+  assert.strictEqual(ans({ error: 'ECONNREFUSED' }).status, 502);
+  ok('the intake answer and status code go back to the caller');
+}
 console.log(`${n} passed`);

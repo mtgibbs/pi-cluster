@@ -364,6 +364,11 @@ ids), or paste the changed nodes in the editor — then deactivate/activate it a
    (step 3 above) so `/webhook/factory-result` answers. Until then the intake logs a failed result
    callback per run and carries on.
 5. Subscribe to the ntfy topic `factory`.
+6. `POST` `factory-human-request.json` (same placeholder), activate, webhook-tier restart again. This is
+   the person's way in: `POST /webhook/factory-request` with the `factory-intake-token` bearer and an
+   intake envelope (`target`, `dedupe_key`, `title`, `severity`, `problem`, optional `source.ref`). The
+   workflow always sends it as `source.kind = "human"` and answers with the intake's own status (202
+   parked/submitted, 409 duplicate, 422 invalid…).
 
 ### Test plan
 
