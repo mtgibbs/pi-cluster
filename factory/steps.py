@@ -475,19 +475,38 @@ def st_spec_check(fx):
 
 
 def parse_verdict(text):
-    """Strict: the last non-blank, non-fence line must be a JSON object with
-    factory_verdict in {pass, raise} and an `id`. Anything else is no verdict."""
-    lines = [l.strip() for l in (text or "").splitlines() if l.strip() and not l.strip().startswith("```")]
+    """Strict about WHERE, tolerant about layout: the reply must END with a JSON object
+    (fence lines and blank lines after it are ignored) that has factory_verdict in {pass, raise}
+    and an `id`. The object may span several lines — judges on several model families pretty-print
+    it. Prose that only names a verdict ('Verdict: **pass**') is still no verdict, and so is a JSON
+    object with anything but fences after it. A `reasons` string is taken as one reason."""
+    lines = [l for l in (text or "").splitlines() if l.strip() and not l.strip().startswith("```")]
     if not lines:
         return None, "empty response"
-    try:
-        obj = json.loads(lines[-1])
-    except json.JSONDecodeError:
-        return None, f"last line is not JSON: {lines[-1][:120]!r}"
-    if not isinstance(obj, dict) or obj.get("factory_verdict") not in ("pass", "raise"):
-        return None, f"no factory_verdict pass|raise in {lines[-1][:120]!r}"
+    tail = "\n".join(lines)[-20000:].rstrip()
+    last = lines[-1].strip()
+    obj = None
+    if tail.endswith("}"):
+        # Try each '{' from the end: the shortest suffix that parses as a whole object wins.
+        i = len(tail)
+        while obj is None:
+            i = tail.rfind("{", 0, i)
+            if i < 0:
+                break
+            try:
+                cand = json.loads(tail[i:])
+            except json.JSONDecodeError:
+                continue
+            if isinstance(cand, dict) and "factory_verdict" in cand:
+                obj = cand
+    if obj is None:
+        return None, f"reply does not end with a JSON verdict object: {last[:120]!r}"
+    if obj.get("factory_verdict") not in ("pass", "raise"):
+        return None, f"no factory_verdict pass|raise in {last[:120]!r}"
     if not isinstance(obj.get("id"), str):
         return None, "verdict has no id (judge did not prove it read the packet)"
+    if isinstance(obj.get("reasons"), str):
+        obj["reasons"] = [obj["reasons"]]
     return obj, ""
 
 
