@@ -197,6 +197,10 @@ same webhook at any time; a human request is the same envelope with `source.kind
   with fakes, the HTTP bearer, `route`, and a graph check that no human gate is reachable in auto mode.
 
 **Decisions taken while building** (say if any is wrong):
+- `intake_profile = "sonnet-writer"` (Matt, 2026-11-30), replacing `hybrid-gemini` below: the same
+  panels, with Claude Sonnet 5.5 writing the spec instead of hot-coder. The local writer needed 5 drafts
+  (~90 min) on the first real request and still had its spec held. The builder stays local. Adds
+  hosted spend on the same $100/30-day key.
 - `intake_profile = "hybrid-gemini"` (Matt, 2026-11-27): the auto spec approval rests on hosted
   multi-vote panels (gemini-flash-lite intent 5/3, claude-haiku rigor 5/3, claude-sonnet
   conformance 3/2), not 1-vote hot-coder ones. Cost: every intake run draws on Fabro's LiteLLM

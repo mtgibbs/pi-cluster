@@ -89,6 +89,26 @@ spec_intent_threshold = 3
 conf_intent_votes = 5
 conf_intent_threshold = 3
 
+# hybrid-gemini with a hosted spec WRITER (Sonnet 5.5): the local writer took 5 drafts (~90 min)
+# to answer the rigor panel and still had its spec held (2026-11-30). The builder stays local.
+# No judge grades its own work: the spec panels are Gemini (intent) and Haiku (rigor); Sonnet's
+# second job, conformance, judges the local builder's diff, not the spec.
+[profiles.sonnet-writer]
+writer = "claude-sonnet"
+spec_intent = "gemini-flash-lite"
+spec_judge = "claude-haiku"
+builder = "hot-coder"
+conf_intent = "gemini-flash-lite"
+conf_judge = "claude-sonnet"
+spec_votes = 5
+spec_threshold = 3
+conf_votes = 3
+conf_threshold = 2
+spec_intent_votes = 5
+spec_intent_threshold = 3
+conf_intent_votes = 5
+conf_intent_threshold = 3
+
 # Hosted model builds; the local model judges it.
 [profiles.cloud-builder]
 writer = "claude-haiku"
