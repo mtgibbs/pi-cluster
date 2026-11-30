@@ -51,6 +51,8 @@ spec:
                     ntfy access family "model-watch" rw || true
                     # Results from sandboxed agent runs (n8n agent-run-manual workflow).
                     ntfy access family "agent-runs" rw || true
+                    # Factory intake results (n8n factory-result workflow, docs/design/factory-intake.md).
+                    ntfy access family "factory" rw || true
           env:
             - name: FAMILY_PASSWORD
               valueFrom:
