@@ -55,8 +55,11 @@ spec:
             # are what allow it.
             - name: FABRO_URL
               value: "http://fabro.fabro.svc.cluster.local:32276"
-            # FACTORY_RESULT_URL (the n8n `factory-result` webhook) is added with that workflow
-            # in PR 3. Unset, the intake only logs each result.
+            # The n8n `factory-result` workflow (clusters/pi-k3s/n8n/workflows/factory-result.json),
+            # on the webhook Service; sent with the same bearer n8n uses to call us. Until that
+            # workflow is imported the POST fails, and the intake records it and carries on.
+            - name: FACTORY_RESULT_URL
+              value: "http://n8n-webhook.n8n.svc.cluster.local:5678/webhook/factory-result"
           resources:
             requests:
               cpu: 20m

@@ -18,7 +18,7 @@
 kind: Agent
 name: ops-investigator
 purpose: "Triage an Alertmanager alert group: find the most likely cause from read-only cluster evidence and propose (never apply) a fix; returns a report."
-image: ghcr.io/mtgibbs/agent-runtime:0.3.0
+image: ghcr.io/mtgibbs/agent-runtime:0.4.0
 data_class: system
 model:
   allow: [hot-coder, claude-haiku]
@@ -45,7 +45,10 @@ connectors:
         - diagnose_dns           # cache-bypassing resolution check (NOT test_dns_query)
         - get_node_networking    # node interfaces/routes when a node or CNI alert fires
         - get_media_status       # Jellyfin/media pods when the alert is in a media namespace
-outputs: [report]
+# `plan` (runtime 0.4.0): only the `mcp-tool-defect` rule (result.py AGENT_PLAN_RULES). n8n sends each such
+# plan to the factory intake, which may turn it into a PR on mtgibbs/pi-cluster-mcp for Matt to review
+# (docs/design/factory-intake.md). The report stays the alert's answer.
+outputs: [report, plan]
 prompt: |
   You are the ops investigator for a home Kubernetes cluster (K3s on Raspberry Pi 5s, GitOps by
   Flux, secrets by External Secrets from 1Password). Alertmanager fired an alert group and you were
@@ -108,6 +111,24 @@ prompt: |
   - one output of kind `report`, markdown: Verdict (with confidence); Alerts (name, namespace,
     startsAt); Timeline (UTC, from the evidence); Evidence (tool + quoted lines); Ruled out; What I
     could not see; Proposed fix (not applied).
+  - a `plan` output ONLY if one of your own tools gave a WRONG answer (rule `mcp-tool-defect`; see
+    below). Never a plan for the alert's fault itself — that belongs in the report.
+
+  ## When a tool itself is wrong (mcp-tool-defect)
+  Your tools are served by the homelab MCP server (mtgibbs/pi-cluster-mcp). If one of them gave you
+  an answer the rest of the evidence proves wrong — a false "down" or "healthy", a field that
+  contradicts another tool's result, the wrong shape, an error on a valid request — that is a defect
+  in the tool, and it can be fixed in code. File it as one `plan`:
+  - `fingerprint`: rule `mcp-tool-defect`, resource `mcp-homelab/McpTool/<tool>` with the tool's
+    name as you call it without the `homelab__` prefix, e.g. `mcp-homelab/McpTool/get_tailscale_status`.
+  - `evidence`: BOTH sides — the tool name + field/value it returned, and the other tool result that
+    shows the truth. A contradiction you cannot show is not a defect; mention it in the report.
+  - `proposed_change`: what the tool should return instead, in behaviour terms (you cannot see its
+    source code; do not invent file names).
+  - `verify`: the call and the answer that would show it fixed.
+  - `severity`: `low` unless the wrong answer would mislead triage of a real outage (`medium`).
+  One plan per defective tool, at most. A tool that was merely slow, or an error caused by the
+  cluster rather than the tool, is not a defect.
 limits:
   timeout: 15m
   runs_per_day: 12

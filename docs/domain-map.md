@@ -247,6 +247,7 @@ _Images are listed **without tags** on purpose — this map is topology, and the
   - storage: `factory-intake-data`
   - ⚠️ private image → needs `ghcr-pull-secret` (reuse `ghcr-read-token`)
   - ingress: `fabro.lab.mtgibbs.dev`
+  - calls: → `n8n`
 
 ### family-board  ·  Flux: `family-board` (after: `external-secrets-config`, `ingress`, `cert-manager-config`)
 - **Deployment/family-board** — `nginx`

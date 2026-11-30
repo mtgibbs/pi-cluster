@@ -180,3 +180,49 @@ def test_non_plan_agents_are_untouched():
         {"kind": "report", "title": "t", "body": "b"}]}
     assert R.review_submission(args, ["report"]) == []
     assert R.enforce_discipline(args, ["report"]) == (args, [])
+
+
+# -- per-agent vocabularies (runtime 0.4.0): ops-investigator files only MCP tool defects --------------
+OPS_MANIFEST = ROOT / "clusters/pi-k3s/agents/manifests/ops-investigator.yaml"
+
+
+def mcp_plan(**over):
+    return plan(**{"fingerprint": {"rule": "mcp-tool-defect",
+                                   "resource": "mcp-homelab/McpTool/get_tailscale_status"}, **over})
+
+
+def test_each_agent_gets_one_vocabulary():
+    assert R.plan_rules("ops-investigator") is R.MCP_PLAN_RULES
+    assert R.plan_rules("sec-researcher") is R.PLAN_RULES and R.plan_rules("anything-else") is R.PLAN_RULES
+    assert not set(R.MCP_PLAN_RULES) & set(R.PLAN_RULES)
+    ops = R.submit_result_tool(["report", "plan"], R.plan_rules("ops-investigator"))
+    item = next(s for s in ops["function"]["parameters"]["properties"]["outputs"]["items"]["anyOf"]
+                if s["properties"]["kind"]["enum"] == ["plan"])
+    fp = item["properties"]["fingerprint"]["properties"]
+    assert fp["rule"]["enum"] == ["mcp-tool-defect"]
+    assert "mcp-homelab/McpTool/" in fp["resource"]["description"]
+    sec = R.submit_result_tool(["plan"])
+    assert "mcp-tool-defect" not in sec["function"]["parameters"]["properties"]["outputs"]["items"]["properties"][
+        "fingerprint"]["properties"]["rule"]["enum"]
+
+
+def test_mcp_plan_checks():
+    ok = mcp_plan(plan=dict(plan()["plan"], evidence="homelab__get_tailscale_status returned connected=false"))
+    rules = R.MCP_PLAN_RULES
+    assert R.plan_semantic_problems(ok, ("homelab__get_tailscale_status",), rules) == []
+    wrong_ns = mcp_plan(fingerprint={"rule": "mcp-tool-defect", "resource": "agents/McpTool/get_pvcs"})
+    assert any("mcp-homelab/McpTool/<name>" in p for p in R.plan_semantic_problems(wrong_ns, (), rules))
+    wrong_kind = mcp_plan(fingerprint={"rule": "mcp-tool-defect", "resource": "agents/Deployment/x"})
+    assert any("applies to McpTool" in p for p in R.plan_semantic_problems(wrong_kind, (), rules))
+    sec_rule = plan(fingerprint={"rule": "rbac-wildcard", "resource": "agents/Role/agent-runner"})
+    assert any("not in the rule vocabulary" in p for p in R.plan_semantic_problems(sec_rule, (), rules))
+    assert any("not in the rule vocabulary" in p for p in R.plan_semantic_problems(ok, ("homelab__get_tailscale_status",)))
+
+
+def test_ops_prompt_and_manifest_match_the_vocabulary():
+    text = OPS_MANIFEST.read_text()
+    prompt = text.split("\nprompt: |\n", 1)[1]
+    assert set(re.findall(r"\bmcp-[a-z]+-[a-z-]*[a-z]\b", prompt)) - {"mcp-homelab"} == set(R.MCP_PLAN_RULES)
+    assert "\noutputs: [report, plan]\n" in text
+    assert re.search(r"^image: ghcr\.io/mtgibbs/agent-runtime:(\S+)$", text, re.M).group(1) == \
+        (HERE / "VERSION").read_text().strip()

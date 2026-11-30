@@ -353,6 +353,18 @@ ids), or paste the changed nodes in the editor — then deactivate/activate it a
 **after** the 0.2.0 runner is live; the old runner never queues, so the new JSON is harmless with it.
 `agent-run-manual.json` did not change and needs no re-import.
 
+**Re-import for the factory feeder (runtime 0.4.0, docs/design/factory-intake.md PR 3).** In order:
+1. Wait until `ghcr.io/mtgibbs/agent-runtime:0.4.0` exists (built on merge) — `ops-investigator` pins it.
+2. Create credential **`factory-intake-token`** (Header Auth, Name `Authorization`, Value `Bearer <token>`;
+   token = 1Password `pi-cluster/factory-intake` field `token`, read into a variable, never typed inline).
+   It is used both ways: the alert workflow's *Send to Factory* node and the *factory-result* webhook.
+3. `PUT` the changed `agent-alert.json` (re-patch `REPLACE_ON_IMPORT_*`, now including
+   `REPLACE_ON_IMPORT_factory_intake_token`), deactivate/activate.
+4. `POST` `factory-result.json` (same placeholder), activate, then the webhook-tier `restarted-at` bump
+   (step 3 above) so `/webhook/factory-result` answers. Until then the intake logs a failed result
+   callback per run and carries on.
+5. Subscribe to the ntfy topic `factory`.
+
 ### Test plan
 
 Run from a pod in the cluster or the LAN; the token comes from 1Password into an env var, never inline.

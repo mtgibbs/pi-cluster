@@ -92,7 +92,25 @@ NAMESPACED_KINDS = ("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job
                     "ServiceAccount", "Secret", "ConfigMap", "ExternalSecret", "SecretStore", "HelmRelease",
                     "Kustomization", "GitRepository", "HelmRepository", "OCIRepository", "PersistentVolumeClaim",
                     "ResourceQuota", "LimitRange", "PodDisruptionBudget", "Certificate")
-_KIND_SPELLING = {k.lower(): k for k in CLUSTER_SCOPED_KINDS + NAMESPACED_KINDS}
+# Kinds that are not Kubernetes objects: each lives in exactly one "namespace" (the system that owns it).
+EXTERNAL_KINDS = {"McpTool": "mcp-homelab"}   # a tool served by mtgibbs/pi-cluster-mcp
+_KIND_SPELLING = {k.lower(): k for k in CLUSTER_SCOPED_KINDS + NAMESPACED_KINDS + tuple(EXTERNAL_KINDS)}
+
+# The ops-investigator's vocabulary (runtime 0.4.0): it triages alerts with the homelab MCP's tools, so the one
+# finding it may file is a defect in one of those tools. Plans under it are routed by n8n to the factory
+# intake (docs/design/factory-intake.md), whose target `pi-cluster-mcp` accepts mcp-homelab/McpTool/<tool>.
+MCP_PLAN_RULES = {
+    "mcp-tool-defect": ("an MCP tool's answer is wrong: it contradicts other tool results or the live state, "
+                        "reports a false negative/positive, returns the wrong shape, or errors on valid input "
+                        "(resource: mcp-homelab/McpTool/<tool>)", ("McpTool",)),
+}
+# Which vocabulary an agent is offered and held to. Agents not listed get the security vocabulary
+# (PLAN_RULES). One agent, one vocabulary: a rule another agent files is not a finding for this one.
+AGENT_PLAN_RULES = {"ops-investigator": MCP_PLAN_RULES}
+
+
+def plan_rules(agent):
+    return AGENT_PLAN_RULES.get(agent, PLAN_RULES)
 # Evidence must point at something checkable: a file path WITH a line number, or a live tool result.
 _FILE_LINE_RE = re.compile(
     r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\.(?:ya?ml|md|json|js|py|sh|conf|toml|txt)"
@@ -122,14 +140,14 @@ def summary_claims(summary):
     return sev, total
 
 
-def plan_semantic_problems(o, tool_names=()):
+def plan_semantic_problems(o, tool_names=(), rules=PLAN_RULES):
     """Problems with one shape-valid plan that make it unfit to file: an unknown rule, a resource whose Kind
     the rule does not allow or whose scope is wrong, evidence that cites neither a file:line nor a live tool
     result, or a title that calls itself inference."""
     problems = []
     rule, resource = o["fingerprint"]["rule"], o["fingerprint"]["resource"]
     ns, kind, _ = resource.split("/", 2)
-    if rule not in PLAN_RULES:
+    if rule not in rules:
         problems.append(f"fingerprint.rule {rule!r} is not in the rule vocabulary (see the submit_result schema); "
                         "if no rule fits, it is not a finding for this agent")
     canon = _KIND_SPELLING.get(kind.lower())
@@ -140,7 +158,9 @@ def plan_semantic_problems(o, tool_names=()):
         problems.append(f"fingerprint.resource: {kind} is cluster-scoped, write cluster/{kind}/<name>")
     if kind in NAMESPACED_KINDS and ns == "cluster":
         problems.append(f"fingerprint.resource: {kind} is namespaced, write <namespace>/{kind}/<name>")
-    allowed = (PLAN_RULES.get(rule) or (None, None))[1]
+    if kind in EXTERNAL_KINDS and ns != EXTERNAL_KINDS[kind]:
+        problems.append(f"fingerprint.resource: write {EXTERNAL_KINDS[kind]}/{kind}/<name>")
+    allowed = (rules.get(rule) or (None, None))[1]
     if allowed and kind not in allowed:
         problems.append(f"fingerprint.rule {rule} applies to {'/'.join(allowed)}, not {kind}: name the object "
                         "the fix changes, or pick the rule that matches it")
@@ -159,7 +179,7 @@ def _plans_only(allowed_kinds):
     return set(allowed_kinds) == {"plan"}
 
 
-def review_submission(args, allowed_kinds, tool_names=()):
+def review_submission(args, allowed_kinds, tool_names=(), rules=PLAN_RULES):
     """Discipline problems with a shape-valid submission from a plan agent ([] = fine). These get ONE
     corrective re-prompt; enforce_discipline() then settles whatever is still wrong, deterministically."""
     if "plan" not in allowed_kinds:
@@ -168,7 +188,7 @@ def review_submission(args, allowed_kinds, tool_names=()):
     plans = [o for o in args.get("outputs") or [] if o.get("kind") == "plan"]
     for i, o in enumerate(args.get("outputs") or []):
         if o.get("kind") == "plan":
-            problems.extend(f"outputs[{i}]: {p}" for p in plan_semantic_problems(o, tool_names))
+            problems.extend(f"outputs[{i}]: {p}" for p in plan_semantic_problems(o, tool_names, rules))
     if not _plans_only(allowed_kinds) or args.get("outcome") == "failed":
         return problems
     sev, total = summary_claims(args.get("summary"))
@@ -187,7 +207,7 @@ def review_submission(args, allowed_kinds, tool_names=()):
     return problems
 
 
-def enforce_discipline(args, allowed_kinds, tool_names=()):
+def enforce_discipline(args, allowed_kinds, tool_names=(), rules=PLAN_RULES):
     """Deterministic settlement after the one corrective re-prompt: drop plans that are still unfit to file,
     derive the outcome from the plans that remain, and say in the summary what was dropped or inconsistent.
     Returns (args, notes)."""
@@ -195,7 +215,7 @@ def enforce_discipline(args, allowed_kinds, tool_names=()):
         return args, []
     notes, kept, dropped = [], [], []
     for o in args.get("outputs") or []:
-        if o.get("kind") == "plan" and plan_semantic_problems(o, tool_names):
+        if o.get("kind") == "plan" and plan_semantic_problems(o, tool_names, rules):
             dropped.append(f"{o['fingerprint']['rule']} {o['fingerprint']['resource']}")
         else:
             kept.append(o)
@@ -223,11 +243,23 @@ def enforce_discipline(args, allowed_kinds, tool_names=()):
     return args, notes
 
 
-def _rule_help():
-    return "; ".join(f"{r} = {d}" for r, (d, _) in PLAN_RULES.items())
+def _rule_help(rules=PLAN_RULES):
+    return "; ".join(f"{r} = {d}" for r, (d, _) in rules.items())
 
 
-def _plan_item_schema():
+_K8S_RESOURCE_HELP = ("the ONE object the fix changes: <namespace>/<Kind>/<name>, Kind in its Kubernetes spelling, "
+                      "e.g. agents/NetworkPolicy/agent-base-egress; cluster-scoped objects and namespace-wide gaps "
+                      "use cluster/<Kind>/<name>, e.g. cluster/Namespace/media")
+_MCP_RESOURCE_HELP = ("the ONE tool the fix changes: mcp-homelab/McpTool/<tool>, the tool's name as the MCP server "
+                      "lists it, without the connector prefix, e.g. mcp-homelab/McpTool/get_tailscale_status")
+
+
+def _resource_help(rules):
+    kinds = {k for _, ks in rules.values() for k in (ks or ())}
+    return _MCP_RESOURCE_HELP if kinds and kinds <= set(EXTERNAL_KINDS) else _K8S_RESOURCE_HELP
+
+
+def _plan_item_schema(rules=PLAN_RULES):
     return {
         "type": "object",
         "properties": {
@@ -240,14 +272,11 @@ def _plan_item_schema():
                 "description": "Stable identity of the finding: the same problem on the same resource must get "
                                "the same rule and resource on every run.",
                 "properties": {
-                    "rule": {"type": "string", "enum": list(PLAN_RULES),
+                    "rule": {"type": "string", "enum": list(rules),
                              "description": "exactly one of the listed rules (a closed vocabulary; if none "
-                                            "fits, it is not a finding): " + _rule_help()},
+                                            "fits, it is not a finding): " + _rule_help(rules)},
                     "resource": {"type": "string", "pattern": PLAN_RESOURCE_RE.pattern,
-                                 "description": "the ONE object the fix changes: <namespace>/<Kind>/<name>, Kind "
-                                                "in its Kubernetes spelling, e.g. agents/NetworkPolicy/agent-base-"
-                                                "egress; cluster-scoped objects and namespace-wide gaps use "
-                                                "cluster/<Kind>/<name>, e.g. cluster/Namespace/media"},
+                                 "description": _resource_help(rules)},
                 },
                 "required": ["rule", "resource"],
                 "additionalProperties": False,
@@ -264,7 +293,7 @@ def _plan_item_schema():
     }
 
 
-def submit_result_tool(allowed_kinds):
+def submit_result_tool(allowed_kinds, rules=PLAN_RULES):
     """OpenAI function-tool definition whose parameters are the Result schema."""
     body_kinds = [k for k in allowed_kinds if k != "plan"]
     schemas = []
@@ -280,7 +309,7 @@ def submit_result_tool(allowed_kinds):
             "additionalProperties": False,
         })
     if "plan" in allowed_kinds:
-        schemas.append(_plan_item_schema())
+        schemas.append(_plan_item_schema(rules))
     item = schemas[0] if len(schemas) == 1 else ({"anyOf": schemas} if schemas else {"type": "object"})
     outputs = {"type": "array", "items": item, "maxItems": OUTPUTS_MAX if allowed_kinds else 0}
     return {
