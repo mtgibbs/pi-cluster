@@ -175,7 +175,7 @@ own in Stage 0.
 | Conformance judge panel raises | the builder, same run | `conf_raised` → feedback file → implement, `conf_rounds` rounds | **built**, not yet exercised |
 | Every intent-panel vote | the intent panels' eval sets | `harvest.py` writes `evals/spec-intent/cases/` and `evals/change-intent/cases/` (`<run>-r<R>-v<V>.json`, packet includes the idea verbatim, `label: null`) | **built** (collection) |
 | Every spec-judge vote + what the human did next | the spec judge's eval set | `harvest.py <run>` writes one case per vote, `evals/spec-judge/cases/<run>-r<round>-v<vote>.json` (packet, verdict, reasons, the round's outcome, human action, `label: null`; pre-panel runs keep `<run>-r<n>.json`); a person sets the label in the PR | **built** (collection). Scoring a judge against the set is not built |
-| A lesson that recurs across cases | the ideate prompt | A person folds it into `prompts/ideate.md` ("Pin the assertions…" came from run 2's objections) | **manual**. Mining recurring objections and proposing the prompt PR is deferred until there are enough cases to tell a pattern from one run |
+| A lesson that recurs across cases | the ideate prompt | A person folds it into `prompts/ideate.md` ("Pin the assertions…" came from run 2's objections; "Pin the behaviour, not the tests" replaced it after run 8EBJ8Y) | **manual**. Mining recurring objections and proposing the prompt PR is deferred until there are enough cases to tell a pattern from one run |
 | "Judge is wrong" at `review_escalate` | that validator's `eval/expected.yaml` in review-hub | not built; the override is logged on the PR today | deferred (review-hub change) |
 | Human merges/closes vs. the factory verdict | the earn-out ladder | `ledger.mjs` | built, no data yet |
 
