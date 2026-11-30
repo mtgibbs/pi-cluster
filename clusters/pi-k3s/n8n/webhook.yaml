@@ -20,7 +20,7 @@ spec:
         # Bump this to roll the webhook tier so it re-registers active production
         # webhooks at startup (n8n doesn't reliably propagate activations to webhook
         # pods dynamically). Treat a publish as a deployment: drain/quiesce, then bump.
-        n8n.mtgibbs.dev/restarted-at: "2026-11-30T15:00:00Z"
+        n8n.mtgibbs.dev/restarted-at: "2026-11-30T18:00:00Z"
     spec:
       affinity:
         nodeAffinity:
