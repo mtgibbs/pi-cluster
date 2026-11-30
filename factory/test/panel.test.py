@@ -612,5 +612,29 @@ with contextlib.redirect_stdout(_b):
     steps.print("judge said: async () => {")
 check("human stdout shows no real brace", "{" not in _b.getvalue() and "\u2983" in _b.getvalue(), _b.getvalue())
 
+# parse_verdict — replies seen in real runs (2026-11-30 judge logs) and the lines it must still hold.
+PV = steps.parse_verdict
+_ok = '{"factory_verdict": "pass", "id": "abc123def456", "reasons": ["matches the idea"]}'
+check("one-line verdict accepted", PV("I read it.\n" + _ok)[0]["factory_verdict"] == "pass")
+_pretty = ('Review done.\n{\n  "factory_verdict": "raise",\n  "id": "abc123def456",\n'
+           '  "reasons": [\n    "verify.sh greps titles {skipped tests pass}"\n  ]\n}')
+o, why = PV(_pretty)
+check("multi-line verdict accepted (Haiku ']}' / Gemini '{\"factory_verdict\": \"pass\"' cases)",
+      o and o["factory_verdict"] == "raise" and o["reasons"] == ["verify.sh greps titles {skipped tests pass}"], why)
+o, why = PV("```json\n" + _ok + "\n```\n")
+check("fenced verdict accepted", o and o["id"] == "abc123def456", why)
+o, why = PV('{"factory_verdict": "pass", "id": "abc123def456", "reasons": "The spec matches the idea."}')
+check("string reasons become one reason, not one per character", o and o["reasons"] == ["The spec matches the idea."], o)
+for name, bad in [("prose verdict", "My verdict is **pass**."), ("markdown verdict", "Verdict: **pass**"),
+                  ("id only", "ID: `0990d0812ba8`"), ("empty", ""),
+                  ("JSON then prose", _ok + "\nHope that helps."),
+                  ("no id", '{"factory_verdict": "pass", "reasons": []}'),
+                  ("bad verdict word", '{"factory_verdict": "approve", "id": "abc123def456"}'),
+                  ("object without factory_verdict", 'x\n{"verdict": "pass", "id": "abc123def456"}'),
+                  ("truncated JSON", '{"factory_verdict": "pass", "id": "abc1')]:
+    check(f"still no verdict: {name}", PV(bad)[0] is None, PV(bad))
+o, why = PV('earlier draft: {"factory_verdict": "raise", "id": "old"}\nfinal:\n' + _ok)
+check("the LAST object wins, not an earlier one", o and o["id"] == "abc123def456" and o["factory_verdict"] == "pass", o)
+
 print(f"{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

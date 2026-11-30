@@ -24,6 +24,6 @@ Raise if you found any `missing`, `added` or `oversized` problem. Otherwise pass
 End your reply with EXACTLY one line of JSON and nothing after it (no code fence). Every reason of a raise MUST start with its kind and a colon — `missing: `, `added: ` or `oversized: ` — or it is discarded; a raise with no such reason counts as no verdict:
 {"factory_verdict": "pass" or "raise", "id": "<the CHANGE-ID from the packet>", "reasons": ["added: <what, and that it should be removed>", "missing: <the ask, quoted from the idea>", "oversized: <what to cut>"]}
 
-On a pass, `reasons` is one line saying why the change matches the idea.
+On a pass, `reasons` is a list holding one string: why the change matches the idea.
 
 If you could not read the packet, do not output any JSON.
