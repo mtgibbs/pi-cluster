@@ -31,7 +31,7 @@ Both paths are independent. Clients may use either Pi-hole instance via DHCP-ass
 - **Caching**: Pi-hole maintains its own DNS cache
 
 ### Unbound (Primary + Secondary)
-- **Image**: `madnuttah/unbound:latest` (distroless, minimal — no cat/ls/head)
+- **Image**: `madnuttah/unbound:<X.Y.Z-N>@sha256:…` — pinned tag+digest; `-N` is madnuttah's image revision (distroless, minimal — no cat/ls/head/tr; has `sh`, `drill`, `grep`). Renovate tracks it via the `madnuttah/unbound` rule in `renovate.json`.
 - **Port**: 5335 (non-privileged) via ClusterIP service
 - **Type**: Recursive resolver with DNSSEC validation
 - **Node Placement**: Pi 5 nodes ONLY via nodeSelector (Pi 3 hardware causes TCP failures)
@@ -61,20 +61,35 @@ Pi-hole v6 ignores most environment variables. Configuration is done via REST AP
 
 Reference: `docs/pihole-v6-api.md`
 
-### madnuttah/unbound Config Quirks (CRITICAL)
+### madnuttah/unbound Config Layout (CRITICAL)
 
-The `madnuttah/unbound` image **rewrites the main unbound.conf** during its entrypoint. It transforms paths and drops directives it doesn't recognize.
+The image runs exactly `unbound -c /usr/local/unbound/unbound.conf` (from
+`/usr/local/unbound/sbin/unbound.sh`, after `unbound-anchor` writes
+`/usr/local/unbound/iana.d/root.key`). There is **no** config rewriting and **no**
+`/opt/unbound/...` path — grepping the 1.19.0 and 1.26.2-0 filesystems finds that
+string nowhere.
 
-- **Compiled config path**: `/usr/local/unbound/unbound.conf` (NOT `/opt/unbound/etc/unbound/unbound.conf`)
-- **Our mount**: `/opt/unbound/etc/unbound/unbound.conf` → entrypoint processes this into the actual config
-- **Dropped directives**: `domain-insecure` and other less common server directives are silently dropped
-- **conf.d directory**: `/usr/local/unbound/conf.d/*.conf` — mount custom server directives HERE as separate files
-- **Verify running config**: `kubectl exec -n pihole deploy/unbound -- unbound-checkconf -o <directive>`
+- **Main config**: our ConfigMap key `unbound.conf`, mounted (subPath) at
+  `/usr/local/unbound/unbound.conf`. It is the madnuttah default plus an
+  `include:` of `conf.d/*.conf` — 1.26.x's default dropped that include.
+- **conf.d**: `/usr/local/unbound/conf.d/*.conf` — extra `server:` directives
+  (e.g. `dnssec-exceptions.conf`) as separate ConfigMap keys mounted with `subPath`.
+- **Runs as** `_unbound` (UID 1000) via `su-exec` from `/entrypoint`; keep
+  `username: ""` and `chroot: ""` in the main config.
+- **Logs** go to stderr (`logfile: ""`), so `kubectl logs` works.
+- **Startup gate**: `startupProbe` runs `healthcheck.sh` with
+  `EXTENDED_HEALTHCHECK=true` (a real `drill` through the local resolver), so a
+  broken image/config stalls the rollout instead of replacing a working pod.
+- **Verify running config**: `kubectl exec -n pihole deploy/unbound -- unbound-checkconf -o <directive> /usr/local/unbound/unbound.conf`
 
-**To add custom server directives** (e.g., `domain-insecure`):
-1. Add the directive to the ConfigMap as a separate data key (e.g., `dnssec-exceptions.conf`)
-2. Mount it at `/usr/local/unbound/conf.d/<name>.conf` using `subPath`
-3. Do NOT put it in the main `unbound.conf` — it will be silently dropped
+> **History (found 2026-11-30):** until the 1.26.2 upgrade the main config was
+> mounted at `/opt/unbound/etc/unbound/unbound.conf`, which the image never read.
+> Every tuning in it (64m caches, `serve-expired`, `outbound-msg-retry`, the TCP
+> pool sizes, and the `tcp-upstream` that the note above says was removed) was
+> **never live**; production ran madnuttah's built-in default. The old explanation
+> here ("the entrypoint rewrites the config and drops `domain-insecure`") was the
+> visible symptom of that dead mount, not image behaviour. Re-applying any of that
+> tuning is a separate, deliberate change.
 
 ### DNSSEC Validation
 

@@ -8,89 +8,123 @@ data:
     server:
       # Domains with broken DNSSEC configs (DS published but no valid DNSKEY)
       domain-insecure: "peaceloveandpizza.com"
+  # Main config, mounted over /usr/local/unbound/unbound.conf — the ONLY path
+  # madnuttah/unbound reads (`unbound -c /usr/local/unbound/unbound.conf`).
+  #
+  # History: until 2026-11 this key held a hand-tuned config mounted at
+  # /opt/unbound/etc/unbound/unbound.conf. Nothing in the image reads that path
+  # (verified by grepping both the 1.19.0 and 1.26.2-0 filesystems), so that
+  # tuning was never live: production ran the image's built-in default plus our
+  # conf.d files. The 1.26.x image default no longer includes conf.d, so we now
+  # own the main file. Its content below is the madnuttah 1.26.2-0 default
+  # (i.e. what production effectively ran, now on a patched Unbound) plus:
+  #   - include of conf.d (keeps dnssec-exceptions.conf working)
+  # Behaviour changes (bigger caches, serve-expired, ...) are deliberately NOT
+  # part of the version bump — see the PR that introduced this comment.
   unbound.conf: |
+    include: "/usr/local/unbound/conf.d/*.conf"
+
     server:
       verbosity: 1
-      interface: 0.0.0.0
-      port: 5335
+      num-threads: 1
+      interface: 0.0.0.0@5335
+      prefer-ip6: no
+      prefer-ip4: yes
+      outgoing-range: 4096
+      outgoing-port-permit: 32768
+      msg-cache-size: 4m
+      msg-cache-slabs: 4
+      num-queries-per-thread: 4096
+      udp-connect: yes
+      rrset-cache-size: 4m
+      rrset-cache-slabs: 4
+      cache-min-ttl: 0
+      cache-max-ttl: 86400
+      infra-cache-slabs: 4
       do-ip4: yes
       do-ip6: no
       do-udp: yes
       do-tcp: yes
-
-      # Access control - allow RFC1918 private ranges
-      access-control: 127.0.0.0/8 allow
-      access-control: 10.0.0.0/8 allow
-      access-control: 172.16.0.0/12 allow
-      access-control: 192.168.0.0/16 allow
-
-      # Security hardening
+      use-systemd: no
+      do-daemonize: no
+      # Only reachable through the ClusterIP Services; Pi-hole is the client.
+      access-control: 0.0.0.0/0 allow
+      # The entrypoint already drops to _unbound (UID 1000) via su-exec.
+      chroot: ""
+      username: ""
+      directory: "/usr/local/unbound/"
+      # Empty logfile = stderr, so `kubectl logs` shows Unbound output.
+      logfile: ""
+      use-syslog: no
+      log-time-ascii: yes
+      log-servfail: yes
+      pidfile: "/usr/local/unbound/unbound.d/unbound.pid"
       hide-identity: yes
       hide-version: yes
+      hide-trustanchor: yes
+      harden-short-bufsize: yes
+      harden-large-queries: yes
       harden-glue: yes
       harden-dnssec-stripped: yes
-      harden-referral-path: yes
-
-      # DNSSEC validation
-      auto-trust-anchor-file: "/opt/unbound/etc/unbound/root.key"
-
-      # Performance tuning
-      num-threads: 2
-      msg-cache-slabs: 4
-      rrset-cache-slabs: 4
-      infra-cache-slabs: 4
-      key-cache-slabs: 4
-      rrset-cache-size: 64m
-      msg-cache-size: 32m
-
-      # Privacy - minimize query info sent upstream
+      harden-below-nxdomain: yes
+      harden-algo-downgrade: yes
       qname-minimisation: yes
-
-      # Prefetch popular entries before TTL expiry
-      prefetch: yes
-      prefetch-key: yes
-
-      # Root hints for recursive resolution
-      root-hints: "/opt/unbound/etc/unbound/root.hints"
-
-      # Deny queries of type ANY (reduces attack surface)
-      deny-any: yes
-
-      # Aggressive NSEC uses cached NSEC records for negative answers
       aggressive-nsec: yes
+      use-caps-for-id: no
+      private-address: 10.0.0.0/8
+      private-address: 172.16.0.0/12
+      private-address: 192.168.0.0/16
+      private-address: 169.254.0.0/16
+      private-address: fd00::/8
+      private-address: fe80::/10
+      private-address: ::ffff:0:0/96
+      do-not-query-localhost: yes
+      deny-any: yes
+      rrset-roundrobin: yes
+      minimal-responses: yes
+      disable-dnssec-lame-check: no
+      module-config: "validator iterator"
+      # Written by unbound-anchor at every start (unbound.sh).
+      auto-trust-anchor-file: "/usr/local/unbound/iana.d/root.key"
+      trust-anchor-signaling: yes
+      root-key-sentinel: yes
+      val-max-restart: 5
+      val-clean-additional: yes
+      val-permissive-mode: no
+      ignore-cd-flag: no
+      serve-expired: no
+      val-log-level: 2
+      zonemd-permissive-mode: no
+      key-cache-size: 4m
+      key-cache-slabs: 4
+      neg-cache-size: 1m
+      unblock-lan-zones: no
+      insecure-lan-zones: yes
+      so-sndbuf: 0
+      so-rcvbuf: 0
 
-      # Time to live bounds
-      cache-min-ttl: 300
-      cache-max-ttl: 86400
-
-      # Resilience settings for home networks
-      # More patient with slow authoritative servers
-      outbound-msg-retry: 5
-
-      # Serve stale cache immediately while refreshing in background
-      # This prevents delays when upstream is slow
-      serve-expired: yes
-      serve-expired-ttl: 86400
-      serve-expired-client-timeout: 1800
-      serve-expired-reply-ttl: 30
-
-      # NOTE: tcp-upstream is intentionally NOT set. It does NOT mean "fall back
-      # to TCP if UDP fails" (that fallback is automatic on truncated UDP) — it
-      # forces ALL upstream recursion over TCP, always. That TCP-everything design
-      # caused concurrent-query saturation (dnsmasq max 150) + premature TCP
-      # connection drops to Pi-hole. UDP-first + automatic TCP fallback paired with
-      # the default edns-buffer-size (1232) is the correct fragmentation-safe setup.
-      # Removed 2026-06-12 — see .claude/skills/dns-ops/SKILL.md. Do NOT re-add.
-
-      # TCP connection management — headroom for the occasional TCP fallback
-      # (large/DNSSEC responses). Generous vs. the 10/10 defaults; harmless.
-      incoming-num-tcp: 256
-      outgoing-num-tcp: 128
-      edns-tcp-keepalive: yes
-      edns-tcp-keepalive-timeout: 30000
-
-      # Increase buffer sizes for busy resolver
-      outgoing-range: 8192
-      num-queries-per-thread: 4096
-      so-rcvbuf: 4m
-      so-sndbuf: 4m
+    # Local copy of the root zone (RFC 8806), as in the image default.
+    auth-zone:
+      name: "."
+      primary: 170.247.170.2        # b.root-servers.net
+      primary: 192.33.4.12          # c.root-servers.net
+      primary: 199.7.91.13          # d.root-servers.net
+      primary: 192.5.5.241          # f.root-servers.net
+      primary: 192.112.36.4         # g.root-servers.net
+      primary: 193.0.14.129         # k.root-servers.net
+      primary: 192.0.47.132         # xfr.cjr.dns.icann.org
+      primary: 192.0.32.132         # xfr.lax.dns.icann.org
+      primary: 2801:1b8:10::b       # b.root-servers.net
+      primary: 2001:500:2::c        # c.root-servers.net
+      primary: 2001:500:2d::d       # d.root-servers.net
+      primary: 2001:500:2f::f       # f.root-servers.net
+      primary: 2001:500:12::d0d     # g.root-servers.net
+      primary: 2001:7fd::1          # k.root-servers.net
+      primary: 2620:0:2830:202::132 # xfr.cjr.dns.icann.org
+      primary: 2620:0:2d0:202::132  # xfr.lax.dns.icann.org
+      fallback-enabled: yes
+      for-downstream: no
+      for-upstream: yes
+      zonemd-check: yes
+      zonemd-reject-absence: no
+      zonefile: "/usr/local/unbound/iana.d/root.zone"

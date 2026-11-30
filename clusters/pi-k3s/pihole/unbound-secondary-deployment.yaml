@@ -7,6 +7,14 @@ metadata:
     app: unbound-secondary
 spec:
   replicas: 1
+  # Explicit: the new pod must pass its startupProbe (a real DNSSEC-validated
+  # recursion) before the old pod is removed, so a bad image/config never
+  # takes this resolver down — the rollout just stalls on the old pod.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       app: unbound-secondary
@@ -19,7 +27,16 @@ spec:
         kubernetes.io/hostname: pi5-worker-1
       containers:
         - name: unbound
-          image: madnuttah/unbound:1.19.0
+          # Tag + digest (multi-arch index; arm64 entry verified). Renovate bumps both.
+          image: madnuttah/unbound:1.26.2-0@sha256:e122f1fb49f2499d2932cee74bb998c60e6141844485cd54fa3c6ad31ce131cb
+          env:
+            # Used by the startupProbe's healthcheck.sh: resolve this
+            # DNSSEC-signed domain through the local Unbound, not just
+            # "port is open".
+            - name: EXTENDED_HEALTHCHECK
+              value: "true"
+            - name: EXTENDED_HEALTHCHECK_DOMAIN
+              value: "nlnetlabs.nl"
           ports:
             - containerPort: 5335
               protocol: UDP
@@ -29,7 +46,8 @@ spec:
               name: dns-tcp
           volumeMounts:
             - name: unbound-config
-              mountPath: /opt/unbound/etc/unbound/unbound.conf
+              # The only main-config path the image reads (see unbound-configmap.yaml).
+              mountPath: /usr/local/unbound/unbound.conf
               subPath: unbound.conf
             - name: unbound-config
               mountPath: /usr/local/unbound/conf.d/dnssec-exceptions.conf
@@ -41,6 +59,15 @@ spec:
             limits:
               memory: "256Mi"
               cpu: "500m"
+          # Startup-only, so readiness/liveness never depend on the internet
+          # after the pod is up. 24 x 5s = 2 min to fetch the trust anchor
+          # and answer a validated query.
+          startupProbe:
+            exec:
+              command: ["/usr/local/unbound/sbin/healthcheck.sh"]
+            periodSeconds: 5
+            timeoutSeconds: 10
+            failureThreshold: 24
           readinessProbe:
             tcpSocket:
               port: 5335
