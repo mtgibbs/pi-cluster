@@ -1,0 +1,117 @@
+{
+  "name": "Factory — intake result → ntfy",
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "D8BACAE2-F8D4-5275-AA84-45D0426A39A3",
+      "name": "Result Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "F4117C09-DAE7-5185-82F2-D922177D6529",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "factory-result",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ON_IMPORT_factory_intake_token",
+          "name": "factory-intake-token"
+        }
+      }
+    },
+    {
+      "id": "3E5C5E8D-F30E-52F7-AA3B-B505CE417B82",
+      "name": "Format Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// The factory intake's callback (factory/intake/service.py notify) -> one ntfy push. Two events:\n//   submitted — a request became a Fabro run;  finished — the run ended (verdict, PR link, reasons).\n// The body is DATA from the intake (and, inside it, model-written titles/objections): clipped, never executed.\nconst body = ($input.first().json || {}).body;\nif (!body || typeof body !== 'object') throw new Error('factory-result: no JSON body');\nconst str = (v, n) => (typeof v === 'string' ? v : (v === undefined || v === null ? '' : String(v))).slice(0, n);\nconst header = (s, n) => String(s || '').replace(/[^\\x20-\\x7E]+/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, n);\nconst url = v => (/^https:\\/\\/[A-Za-z0-9.-]+\\/[\\x21-\\x7E]*$/.test(String(v || '')) ? String(v) : '');\n\nconst event = str(body.event, 32), title = str(body.title, 200), origin = str(body.origin, 80);\nconst run = str(body.run_id, 64), target = str(body.target, 64);\nconst lines = [];\nlet push;\nif (event === 'submitted') {\n  lines.push(`Factory run started for: ${title}`, `target ${target} · from ${origin}`, `run ${run}`);\n  push = { title: header(`factory: started - ${title}`, 120), tags: 'factory', priority: '2', click: url(body.run_url) };\n} else if (event === 'finished') {\n  const verdict = str(body.verdict, 40) || 'no verdict', pr = url(body.pr);\n  lines.push(`${title}`, `verdict: ${verdict}${body.class ? ` · class ${str(body.class, 4)}` : ''} · run ${str(body.run_status, 16)}`);\n  const reasons = (Array.isArray(body.reasons) ? body.reasons : []).slice(0, 5).map(r => `- ${str(r, 200)}`);\n  if (reasons.length) lines.push('', ...reasons);\n  if (body.objections) lines.push('', str(body.objections, 1500));\n  lines.push('', pr ? `PR (your review): ${pr}` : 'No PR was opened.', `from ${origin} · run ${run}`);\n  const needsMatt = !!pr;\n  push = { title: header(`factory: ${verdict} - ${title}`, 120), tags: needsMatt ? 'factory,eyes' : 'factory',\n           priority: needsMatt ? '4' : '3', click: pr };\n} else {\n  throw new Error(`factory-result: unknown event ${JSON.stringify(event)}`);\n}\nreturn [{ json: { ...push, message: lines.join('\\n').slice(0, 3800) } }];\n"
+      }
+    },
+    {
+      "id": "A27426F3-A224-549A-9AFD-26700EB5ACED",
+      "name": "Push",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://ntfy.mtgibbs.dev/factory",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Title",
+              "value": "={{ $json.title }}"
+            },
+            {
+              "name": "Tags",
+              "value": "={{ $json.tags }}"
+            },
+            {
+              "name": "Priority",
+              "value": "={{ $json.priority }}"
+            },
+            {
+              "name": "Click",
+              "value": "={{ $json.click }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "text/plain",
+        "body": "={{ $json.message }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "Gw4eOIEmkybwuctT",
+          "name": "ntfy-family"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Result Webhook": {
+      "main": [
+        [
+          {
+            "node": "Format Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Result": {
+      "main": [
+        [
+          {
+            "node": "Push",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

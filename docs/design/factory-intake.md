@@ -1,7 +1,7 @@
 # Factory intake: research agents hand problems to the factory
 
-Status: **Agreed 2026-11-27** (Matt: "Agree; MCP-defect plans first"). Factory side built (PR 1, see
-[Build plan](#build-plan)); the cluster deployment and the n8n/agent side are the next PRs.
+Status: **Agreed 2026-11-27** (Matt: "Agree; MCP-defect plans first"). PR 1 (factory) and PR 2
+(cluster) merged and the intake is running; PR 3 (agents + n8n) is below — see [Build plan](#build-plan).
 Pairs with `factory/README.md` (the run), `docs/agent-sandbox-n8n.md` (the research agents) and
 `scripts/agentrunner/CONTRACT.md` §5a (the `plan` shape they emit).
 
@@ -212,17 +212,32 @@ same webhook at any time; a human request is the same envelope with `source.kind
   (request in, result out): one identity per role.
 - PR count fails closed: if GitHub cannot be read, nothing is admitted.
 
-**PR 2 — cluster.** Intake image (CI), `clusters/pi-k3s/fabro/intake/` (Deployment, Service, 100Mi
-PVC, NetworkPolicies, ExternalSecrets: `fabro/dev-token` reused, `factory-intake/token` minted by
-Matt first), one ingress rule on the Fabro NetworkPolicy; regenerate the generated docs. Before
-anything real: the auto-mode positive control below.
+**PR 2 — cluster.** Done (#286, fix #287): intake image (CI), `clusters/pi-k3s/fabro/intake/`
+(Deployment, Service, 100Mi PVC, NetworkPolicies, own ExternalSecret: `fabro/dev-token` reused,
+`factory-intake/token` minted 2026-11-28), one ingress rule on the Fabro NetworkPolicy.
 
-**PR 3 — agents + n8n (the MCP-defect feeder).** Plan rule `mcp-tool-defect` and Kind `McpTool` in
-the runtime's vocabulary (`scripts/agentruntime/result.py`, manifest prompt, n8n Plan Items — kept
-in lock-step by `test_plan_discipline.py`); `ops-investigator` gains `outputs: [report, plan]`;
-n8n: route plans whose resource matches a target's `accepts` to the intake, a `factory-result`
-webhook that comments on the source issue + one ntfy push, and the factory PR body's
-`Fixes <ref>` (needs the source ref in fx: a `source_ref` input).
+**PR 3 — agents + n8n (the MCP-defect feeder).** Built as:
+- **One vocabulary per agent** (runtime 0.4.0, `result.py` `AGENT_PLAN_RULES`): `ops-investigator` is
+  offered and held to `mcp-tool-defect` only (resource `mcp-homelab/McpTool/<tool>`, a non-Kubernetes
+  Kind); every other agent keeps the security vocabulary. One shared list would have offered the
+  security rules to the alert triager and the MCP rule to the security reviewer.
+- `ops-investigator`: `outputs: [report, plan]`, a prompt section on when a tool's own answer is a
+  defect (both sides of the contradiction cited), image `agent-runtime:0.4.0`.
+- n8n `agent-alert.json`: Parse Result keeps plan structure (the sec-researcher parser); after the
+  ledger insert, **Factory Requests** (`src/agent-alert-factory-requests.js`) turns each tool-defect
+  plan whose resource a target `accepts` into one intake request, and **Send to Factory** POSTs it
+  (refusals never fail the alert run). The push for the alert is unchanged.
+- n8n `factory-result.json`: the intake's callback (`FACTORY_RESULT_URL`) → one ntfy push on topic
+  `factory` — "started", then the verdict with the PR link (priority 4 when there is a PR to review).
+- Lock-step: `test/factory-intake.test.js` checks the n8n target list against
+  `factory/targets/*.toml`, its rule list against the runtime, the workflow JSON against its sources,
+  and pipes the n8n request through `service.py dry-run` to a factory submission.
+
+**Changed from the plan above:** ops-investigator plans are **not filed as `homelab-plans` issues**,
+so a request has no `source.ref`, the result is a push rather than an issue comment, and the factory
+PR body has no `Fixes <ref>` (no `source_ref` input yet). The factory PR on `pi-cluster-mcp` is the
+review artifact; filing an issue first would add a second place to look. If a feeder that does file
+issues joins (sec-researcher), add `source_ref` then.
 
 **Positive control owed before the first real intake run** (no model, Matt's go-ahead — it takes
 the Fabro slot): `python3 factory/test/loop-control.py <dir> && FACTORY_WORKFLOW_DIR=<dir>

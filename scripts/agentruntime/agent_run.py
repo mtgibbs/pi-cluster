@@ -323,7 +323,7 @@ def tool_reply(tc_id, content):
 
 
 def run_loop(cfg, tools, routes):
-    offered = tools + [R.submit_result_tool(cfg["outputs"])]
+    offered = tools + [R.submit_result_tool(cfg["outputs"], R.plan_rules(cfg["name"]))]
     messages = [{"role": "system", "content": system_prompt(cfg)},
                 {"role": "user", "content": user_message(cfg["event"], cfg.get("repo"))}]
     state = {"model_idx": 0}
@@ -377,14 +377,14 @@ def run_loop(cfg, tools, routes):
             if name == "submit_result":
                 problems = R.validate_submission(args, cfg["outputs"])
                 if not problems:
-                    review = R.review_submission(args, cfg["outputs"], evidence_tools)
+                    review = R.review_submission(args, cfg["outputs"], evidence_tools, R.plan_rules(cfg["name"]))
                     if review and not reviewed:
                         # Plan discipline (CONTRACT §5b): ONE corrective re-prompt, then settle deterministically.
                         reviewed = True
                         log("submit_reviewed", step=step, problems=len(review))
                         messages.append(tool_reply(tc_id, REVIEW_PREFIX + "; ".join(review) + REVIEW_SUFFIX))
                         continue
-                    settled, notes = R.enforce_discipline(args, cfg["outputs"], evidence_tools)
+                    settled, notes = R.enforce_discipline(args, cfg["outputs"], evidence_tools, R.plan_rules(cfg["name"]))
                     if notes:
                         settled["summary"] = f"{settled.get('summary')} [agent-runtime: {'; '.join(notes)}]"
                     log("submit_result", step=step, outcome=settled.get("outcome"),
