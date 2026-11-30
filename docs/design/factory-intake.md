@@ -21,7 +21,7 @@ research agent ──plan──▶ n8n (decides WHEN: route, dedupe, ledger, pus
                  factory-intake  (decides HOW: target allowlist, render idea, admit, submit)
                           │ only holder of the Fabro token in the cluster
                           ▼
-                 Fabro  (FIFO scheduler, max_concurrent_runs = 1)
+                 Fabro  (FIFO scheduler, max_concurrent_runs = 2)
                           │ run in gate_mode=auto: no human gate mid-run
                           ▼
                  PR on the target repo  ◀── Matt reviews and merges: the ONE gate (Stage 0)
@@ -82,7 +82,7 @@ same envelope with `source.kind = "human"` and a free-text `problem.found`.
 ## 3. Queueing
 
 - **Fabro is the run queue.** Its scheduler promotes `runnable` runs to `running` FIFO up to
-  `max_concurrent_runs = 1`. The intake does not build a second scheduler.
+  `max_concurrent_runs` (2 since 2026-11-30). The intake does not build a second scheduler.
 - **The intake is admission control.** It submits a request only while
   *(factory runs not yet finished) + (open `factory` PRs on the target) < `max_open`* (2, Matt's cap),
   and while the target's `runs_per_day` is not spent. Otherwise the request is **parked** (SQLite on a
