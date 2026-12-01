@@ -241,7 +241,7 @@ _Images are listed **without tags** on purpose — this map is topology, and the
   - ingress: `nas.lab.mtgibbs.dev`, `qnap.lab.mtgibbs.dev`, `unifi.lab.mtgibbs.dev`
 
 ### fabro
-- **Deployment/factory-intake** — `ghcr.io/mtgibbs/factory-intake` 🔒priv
+- **Deployment/factory-intake** — `ghcr.io/mtgibbs/fabro-factory/intake` 🔒priv
 - **StatefulSet/fabro** — `ghcr.io/fabro-sh/fabro`, `docker`, `curlimages/curl`
   - creds: `fabro-server-env`, `factory-intake-env`  _(→ secrets-map.md)_
   - storage: `factory-intake-data`

@@ -98,7 +98,7 @@ _KIND_SPELLING = {k.lower(): k for k in CLUSTER_SCOPED_KINDS + NAMESPACED_KINDS 
 
 # The ops-investigator's vocabulary (runtime 0.4.0): it triages alerts with the homelab MCP's tools, so the one
 # finding it may file is a defect in one of those tools. Plans under it are routed by n8n to the factory
-# intake (docs/design/factory-intake.md), whose target `pi-cluster-mcp` accepts mcp-homelab/McpTool/<tool>.
+# intake (mtgibbs/fabro-factory docs/design/factory-intake.md), whose target `pi-cluster-mcp` accepts mcp-homelab/McpTool/<tool>.
 MCP_PLAN_RULES = {
     "mcp-tool-defect": ("an MCP tool's answer is wrong: it contradicts other tool results or the live state, "
                         "reports a false negative/positive, returns the wrong shape, or errors on valid input "

@@ -1,4 +1,4 @@
-// A person's request for the factory (laptop/curl) -> one intake request (docs/design/factory-intake.md).
+// A person's request for the factory (laptop/curl) -> one intake request (mtgibbs/fabro-factory docs/design/factory-intake.md).
 // The caller is authenticated by the webhook's bearer; whatever it sends, the request goes in as
 // source.kind=human, so a person can never pose as a research agent. The intake validates the rest.
 const body = ($input.first().json || {}).body;

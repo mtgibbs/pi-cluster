@@ -1,4 +1,4 @@
-// Offline tests for the n8n side of the factory intake (docs/design/factory-intake.md): the ops-investigator
+// Offline tests for the n8n side of the factory intake (mtgibbs/fabro-factory docs/design/factory-intake.md): the ops-investigator
 // alert workflow's Factory Requests node, the factory-request webhook and the factory-result workflow.
 // Checked against the vendored factory contract (vendor/factory-contract/), never factory code. Node only.
 // Run: node clusters/pi-k3s/n8n/workflows/test/factory-intake.test.js

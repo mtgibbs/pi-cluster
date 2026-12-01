@@ -1,0 +1,26 @@
+name: factory-contract
+
+# pi-cluster's side of the software factory contract (docs/adr/010-factory-extraction.md). The factory
+# lives in mtgibbs/fabro-factory and runs its own tests there. Here: the n8n factory nodes against the
+# pinned contract, and the pinned contract against the deployed intake version (compatibility).
+# Also on push to main, because Flux image automation bumps the intake version straight to main.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  factory-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: n8n factory nodes against the pinned contract
+        run: node clusters/pi-k3s/n8n/workflows/test/factory-intake.test.js
+      - name: pinned contract compatible with the deployed intake
+        run: bash scripts/check-factory-contract.sh

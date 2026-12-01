@@ -1,7 +1,7 @@
 # ADR-010: Extract the Software Factory to Its Own Repository
 
 ## Status
-Proposed
+Accepted — phases 0–2 done 2026-11-30 (phase 2 pins by compatibility, below); phase 3 open
 
 ## Date
 2026-11-30
@@ -113,6 +113,21 @@ Each phase is one PR (or a short series) and ends with everything working.
    kubeconform, `scripts/check-generated-docs.sh`, no `npm`. `targets/pi-cluster.toml`. Every change is
    applied by Flux on merge, so a person reviews every PR, as everywhere else. The classifier needs
    manifest rules before the first run.
+
+## Phase 2 as built: compatibility, not equality
+
+Flux image automation keeps auto-deploying the intake, so the deployed version can run ahead of
+pi-cluster's pinned contract. (Matt, 2026-11-30: check compatibility, keep auto-deploy.)
+
+- fabro-factory releases are immutable: a release is a bump of `factory/intake/VERSION`, the build
+  refuses a version that is already tagged, and tags the commit `intake-v<VERSION>`.
+- `scripts/check-factory-contract.sh` fetches the contract at the DEPLOYED version's tag and requires:
+  the same request schema, every target n8n routes still present with the same `accepts` and no fewer
+  origins, and every model alias and environment the deployed factory needs configured in Fabro. It runs
+  on every PR and on every push to main (image automation commits straight to main), and fails closed
+  if the tag can't be fetched.
+- A breaking release re-pins with `scripts/vendor-factory-contract.sh <version>` and fixes what breaks,
+  in one PR.
 
 ## Consequences
 
