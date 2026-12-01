@@ -36,17 +36,17 @@ service), 25 commits since 2026-11-20.
 
 ## Decision
 
-Extract `factory/` to its own public repository, **`mtgibbs/factory`**, with history. pi-cluster keeps
+Extract `factory/` to its own public repository, **`mtgibbs/fabro-factory`**, with history. (Name: Matt, 2026-11-30.) pi-cluster keeps
 only the deploy layer, the same split as new-horizons and the harness.
 
-| Moves to `mtgibbs/factory` | Stays in pi-cluster |
+| Moves to `mtgibbs/fabro-factory` | Stays in pi-cluster |
 |---|---|
 | `factory/` in full (code, workflows, prompts, targets, evals, tests) | `clusters/pi-k3s/fabro/` — Fabro server, its `settings.toml` (model list, environments), the intake Deployment, ExternalSecret, NetworkPolicy, image automation |
 | the intake service, its Dockerfile, `build-factory-intake.yml` | the n8n workflows: `factory-request`, `factory-result`, the factory nodes of `agent-alert` |
 | `docs/design/factory-intake.md` | the 1Password items and secret wiring (`factory-intake/token`, `fabro/dev-token`, `fabro/litellm-key`) |
 | `factory/test/loop-control.py` and the evals | `docs/agent-sandbox-n8n.md` (the n8n import runbook) |
 
-The factory must never target itself: the self-target rule moves with it as "never `mtgibbs/factory`",
+The factory must never target itself: the self-target rule moves with it as "never `mtgibbs/fabro-factory`",
 and pi-cluster stops being forbidden (phase 3).
 
 ## The seams, and how each is cut
@@ -82,7 +82,7 @@ its price. **Cut:** pi-cluster checks that every alias in the vendored `models.j
 ### 3. The intake image
 The `ghcr.io/mtgibbs/factory-intake` package is linked to pi-cluster; another repo can push to it only
 after a person grants that repo access in the package's GitHub settings, which is a UI step.
-**Cut:** the new repo publishes **`ghcr.io/mtgibbs/factory/intake`** (a new name, no UI step), and
+**Cut:** the new repo publishes **`ghcr.io/mtgibbs/fabro-factory/intake`** (a new name, no UI step), and
 pi-cluster's ImageRepository/ImagePolicy point at it. The old package is left in place until the move is
 proven, then deleted by a person.
 
@@ -101,9 +101,9 @@ Each phase is one PR (or a short series) and ends with everything working.
 
 0. **Seams in place (pi-cluster).** Add `factory/contract/` with a generator and a check; switch the n8n
    test to the contract; add the alias/environment check; document review-hub. No behaviour change.
-1. **Create `mtgibbs/factory`.** `git filter-repo` over `factory/`, `docs/design/factory-intake.md` and
+1. **Create `mtgibbs/fabro-factory`.** `git filter-repo` over `factory/`, `docs/design/factory-intake.md` and
    `.github/workflows/build-factory-intake.yml`, history kept; CI runs every factory test; the build
-   publishes `ghcr.io/mtgibbs/factory/intake`. The README carries the review-hub contract and the
+   publishes `ghcr.io/mtgibbs/fabro-factory/intake`. The README carries the review-hub contract and the
    self-target rule.
 2. **Cut over pi-cluster.** Point image automation at the new image (same tag scheme); vendor the
    contract at that version; delete `factory/` and `build-factory-intake.yml`; update pointers
@@ -125,7 +125,6 @@ Each phase is one PR (or a short series) and ends with everything working.
 
 ## Open questions
 
-- Repo name: `mtgibbs/factory` assumed.
 - Whether Fabro's own deploy (`clusters/pi-k3s/fabro/`) should follow later, as a factory-owned Helm
   chart or kustomization that pi-cluster consumes. Not now: Fabro is cluster infrastructure today.
 - Phase 3's classifier rules for manifests, and which pi-cluster paths the factory may never touch
