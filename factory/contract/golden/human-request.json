@@ -1,0 +1,36 @@
+{
+  "description": "A body POSTed to /webhook/factory-request (it even claims to be an agent and carries an unknown key) and the exact request the webhook must forward: always source.kind human. Hand-maintained; factory/contract/gen.py --check proves the intake accepts the envelope.",
+  "body": {
+    "v": 1,
+    "target": "pi-cluster-mcp",
+    "dedupe_key": "112fc7bc4894a867809e62db76ea50a17580570dda07056d5518f142a6dcb48b",
+    "title": "get_subtitle_history fails: Bazarr answers with HTML",
+    "severity": "low",
+    "problem": {
+      "found": "get_subtitle_history returns BAZARR_ERROR: Unexpected token <",
+      "proposed_change": "Call the JSON history API."
+    },
+    "source": {
+      "kind": "agent",
+      "agent": "ops-investigator",
+      "ref": "https://github.com/mtgibbs/pi-cluster-mcp/issues/31"
+    },
+    "extra": "dropped"
+  },
+  "url": "http://factory-intake.fabro.svc.cluster.local:8080/requests",
+  "envelope": {
+    "v": 1,
+    "target": "pi-cluster-mcp",
+    "dedupe_key": "112fc7bc4894a867809e62db76ea50a17580570dda07056d5518f142a6dcb48b",
+    "title": "get_subtitle_history fails: Bazarr answers with HTML",
+    "severity": "low",
+    "problem": {
+      "found": "get_subtitle_history returns BAZARR_ERROR: Unexpected token <",
+      "proposed_change": "Call the JSON history API."
+    },
+    "source": {
+      "kind": "human",
+      "ref": "https://github.com/mtgibbs/pi-cluster-mcp/issues/31"
+    }
+  }
+}

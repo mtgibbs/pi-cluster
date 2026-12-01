@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "factory intake request (v1)",
+  "description": "Authoritative check is factory/intake/render.py validate(); this mirrors it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "target",
+    "source",
+    "dedupe_key",
+    "title",
+    "problem"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "target": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "agent",
+            "human"
+          ]
+        },
+        "agent": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+        },
+        "run_id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "ref": {
+          "type": "string",
+          "pattern": "^https://github\\.com/[A-Za-z0-9-]+/[A-Za-z0-9._-]+/(issues|pull)/\\d+$"
+        }
+      }
+    },
+    "dedupe_key": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "severity": {
+      "enum": [
+        "critical",
+        "high",
+        "medium",
+        "low",
+        "info"
+      ]
+    },
+    "problem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "found"
+      ],
+      "properties": {
+        "found": {
+          "type": "string",
+          "maxLength": 4096,
+          "x-maxBytes": 4096
+        },
+        "evidence": {
+          "type": "string",
+          "maxLength": 8192,
+          "x-maxBytes": 8192
+        },
+        "proposed_change": {
+          "type": "string",
+          "maxLength": 4096,
+          "x-maxBytes": 4096
+        },
+        "verify": {
+          "type": "string",
+          "maxLength": 4096,
+          "x-maxBytes": 4096
+        }
+      }
+    }
+  }
+}

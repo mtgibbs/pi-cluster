@@ -1,11 +1,14 @@
 // Offline tests for the n8n side of the factory intake (docs/design/factory-intake.md): the ops-investigator
-// alert workflow's Factory Requests node and the factory-result workflow. Needs node + python3 (no network).
+// alert workflow's Factory Requests node, the factory-request webhook and the factory-result workflow.
+// Checked against the vendored factory contract (vendor/factory-contract/), never factory code. Node only.
 // Run: node clusters/pi-k3s/n8n/workflows/test/factory-intake.test.js
 const fs = require('fs'), path = require('path'), assert = require('assert'), crypto = require('crypto');
-const { execFileSync } = require('child_process');
 const WF = path.resolve(__dirname, '..');
 const ROOT = path.resolve(WF, '../../../..');
 const SRC = path.join(WF, 'src');
+// The factory's published contract (docs/adr/010-factory-extraction.md): never read factory code.
+const CONTRACT = path.join(WF, 'vendor/factory-contract');
+const contract = f => JSON.parse(fs.readFileSync(path.join(CONTRACT, f), 'utf8'));
 
 function run(file, input, nodes = {}) {
   const items = (Array.isArray(input) ? input : [input]).map(j => ({ json: j }));
@@ -32,17 +35,17 @@ const ledger = (outputs, o = {}) => ({ run_id: 'ops-investigator-7f3a', agent: '
 // ---------------------------------------------------------------- lock-step with the code it mirrors
 {
   const js = fs.readFileSync(path.join(SRC, 'agent-alert-factory-requests.js'), 'utf8');
-  const toml = fs.readFileSync(path.join(ROOT, 'factory/targets/pi-cluster-mcp.toml'), 'utf8');
-  const accepts = JSON.parse(toml.match(/^accepts\s*=\s*(\[.*\])\s*$/m)[1].replace(/'/g, '"').replace(/\\/g, '\\\\'));
-  const inJs = [...js.match(/name: 'pi-cluster-mcp', accepts: \[(.*?)\] \}/)[1].matchAll(/\/(.*?)\/(?=[,\]]|$)/g)].map(m => m[1]);
-  assert.deepStrictEqual(inJs.map(s => s.replace(/\\\//g, '/')), accepts, 'TARGETS accepts must equal factory/targets/pi-cluster-mcp.toml');
+  const jsTargets = [...js.match(/const TARGETS = \[([\s\S]*?)\n\];/)[1].matchAll(/name: '([a-z0-9-]+)', accepts: \[(.*?)\] \}/g)]
+    .map(m => ({ name: m[1], accepts: [...m[2].matchAll(/\/(.*?)\/(?=[,\]]|$)/g)].map(x => x[1].replace(/\\\//g, '/')) }));
+  const routed = contract('targets.json').filter(t => t.accepts.length).map(t => ({ name: t.name, accepts: t.accepts }));
+  assert.deepStrictEqual(jsTargets, routed, 'TARGETS must equal the contract targets.json (name + accepts)');
   const py = fs.readFileSync(path.join(ROOT, 'scripts/agentruntime/result.py'), 'utf8');
   const runtimeRules = [...py.match(/MCP_PLAN_RULES = \{([\s\S]*?)\n\}/)[1].matchAll(/^    "([a-z0-9-]+)":/gm)].map(m => m[1]);
   const jsRules = [...js.match(/const RULES = new Set\(\[(.*?)\]\)/)[1].matchAll(/'([a-z0-9-]+)'/g)].map(m => m[1]);
   assert.deepStrictEqual(jsRules, runtimeRules, 'RULES must equal the runtime MCP_PLAN_RULES');
   const manifest = fs.readFileSync(path.join(ROOT, 'clusters/pi-k3s/agents/manifests/ops-investigator.yaml'), 'utf8');
   for (const r of runtimeRules) assert.ok(manifest.includes(r), `ops-investigator prompt names ${r}`);
-  ok('targets, rules and prompt agree with the factory and the runtime');
+  ok('targets, rules and prompt agree with the factory contract and the runtime');
 }
 {
   const alert = JSON.parse(fs.readFileSync(path.join(WF, 'agent-alert.json'), 'utf8'));
@@ -67,11 +70,10 @@ const ledger = (outputs, o = {}) => ({ run_id: 'ops-investigator-7f3a', agent: '
 }
 
 // ---------------------------------------------------------------- Factory Requests
-let envelope;
 {
   const out = run('agent-alert-factory-requests.js', ledger([{ kind: 'report', title: 'r', body: 'b' }, plan(), plan()]));
   assert.strictEqual(out.length, 1, 'a repeated fingerprint is sent once');
-  envelope = out[0].json.body;
+  const envelope = out[0].json.body;
   assert.strictEqual(out[0].json.url, 'http://factory-intake.fabro.svc.cluster.local:8080/requests');
   assert.deepStrictEqual(envelope.source, { kind: 'agent', agent: 'ops-investigator', run_id: 'ops-investigator-7f3a' });
   assert.strictEqual(envelope.target, 'pi-cluster-mcp');
@@ -95,16 +97,14 @@ let envelope;
   ok('run ids and long sections are made acceptable to the intake');
 }
 
-// ---------------------------------------------------------------- end to end: n8n request -> intake -> factory submission
+// ---------------------------------------------------------------- golden: n8n builds exactly the contract's envelope
 {
-  const dir = fs.mkdtempSync(path.join(process.env.CLAUDE_CODE_TEMP_DIR || require('os').tmpdir(), 'fi-'));
-  const f = path.join(dir, 'request.json');
-  fs.writeFileSync(f, JSON.stringify(envelope));
-  const out = execFileSync('python3', [path.join(ROOT, 'factory/intake/service.py'), 'dry-run', f], { encoding: 'utf8' });
-  assert.match(out, /gate_mode\s*=\s*"auto"/);
-  assert.match(out, /dry run: nothing uploaded, no run created/);
-  fs.rmSync(dir, { recursive: true });
-  ok('the n8n request is accepted by the intake and renders a factory submission (dry run)');
+  const g = contract('golden/agent-plan.json');
+  const out = run('agent-alert-factory-requests.js', g.ledger);
+  assert.strictEqual(out.length, 1);
+  assert.strictEqual(out[0].json.url, g.url);
+  assert.deepStrictEqual(out[0].json.body, g.envelope, 'Factory Requests output must equal golden/agent-plan.json (the factory proves the intake accepts it)');
+  ok('Factory Requests builds the golden agent envelope');
 }
 
 // ---------------------------------------------------------------- factory-result
@@ -150,12 +150,11 @@ let envelope;
   assert.ok(!('junk' in out.body));
   assert.strictEqual(out.url, 'http://factory-intake.fabro.svc.cluster.local:8080/requests');
   assert.throws(() => run('factory-human-request.js', { body: [] }));
-  const dir = fs.mkdtempSync(path.join(process.env.CLAUDE_CODE_TEMP_DIR || require('os').tmpdir(), 'fh-'));
-  fs.writeFileSync(path.join(dir, 'r.json'), JSON.stringify(out.body));
-  const dry = execFileSync('python3', [path.join(ROOT, 'factory/intake/service.py'), 'dry-run', path.join(dir, 'r.json')], { encoding: 'utf8' });
-  assert.match(dry, /origin = "human"/);
-  fs.rmSync(dir, { recursive: true });
-  ok('a person\'s request goes in as human and the intake accepts it (dry run)');
+  const hg = contract('golden/human-request.json');
+  const hout = run('factory-human-request.js', { body: hg.body })[0].json;
+  assert.strictEqual(hout.url, hg.url);
+  assert.deepStrictEqual(hout.body, hg.envelope, 'factory-request output must equal golden/human-request.json');
+  ok('a person\'s request goes in as human, exactly as the golden envelope');
 
   const ans = j => run('factory-human-response.js', j)[0].json;
   assert.deepStrictEqual(ans({ statusCode: 202, body: { state: 'parked' } }), { status: 202, state: 'parked' });

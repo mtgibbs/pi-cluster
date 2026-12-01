@@ -1,0 +1,35 @@
+name: factory
+
+# Every software-factory test on every pull request (docs/adr/010-factory-extraction.md). Until this
+# existed the factory's tests ran only in the image build, after a merge. Also checks pi-cluster's side
+# of the factory contract: the vendored copy, the n8n factory nodes, Fabro's models and environments.
+# No path filter, so the `factory` status is always reported.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  factory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: factory contract is current and its golden examples are accepted
+        run: python3 factory/contract/gen.py --check
+      - name: judge panels and steps
+        run: python3 factory/test/panel.test.py
+      - name: intake
+        run: python3 factory/test/intake.test.py
+      - name: classifier
+        run: bash factory/test/classify.test.sh
+      - name: pi-cluster side of the contract
+        run: bash scripts/check-factory-contract.sh
+      - name: n8n factory nodes against the vendored contract
+        run: node clusters/pi-k3s/n8n/workflows/test/factory-intake.test.js

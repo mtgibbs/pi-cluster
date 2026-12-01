@@ -1,0 +1,11 @@
+{
+  "aliases": [
+    "claude-haiku",
+    "claude-sonnet",
+    "gemini-flash-lite",
+    "hot-coder"
+  ],
+  "environments": {
+    "mcp": "gated-docker"
+  }
+}
