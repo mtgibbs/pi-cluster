@@ -1,19 +1,19 @@
 // From the ledger row just written (Insert Ledger ... RETURNING; no row = duplicate callback = nothing runs):
 // take the ops-investigator's `plan` outputs (rule mcp-tool-defect only) and turn each into ONE factory-intake
-// request (docs/design/factory-intake.md §1). Plain code, no model. n8n decides WHEN; the intake decides HOW
+// request (mtgibbs/fabro-factory docs/design/factory-intake.md §1). Plain code, no model. n8n decides WHEN; the intake decides HOW
 // (target allowlist, render, admission) and re-validates everything, so this node only shapes and routes.
 //
 // Output: one item per request, {url, body}; zero items when there is nothing to send.
 const INTAKE_URL = 'http://factory-intake.fabro.svc.cluster.local:8080/requests';
 const AGENT = 'ops-investigator';
-// Which target takes which resource. MUST equal factory/targets/<name>.toml `accepts`
+// Which target takes which resource. MUST equal the factory contract's targets.json `accepts` (vendor/factory-contract/)
 // (test/factory-intake.test.js checks). A plan no target accepts is not sent anywhere.
 const TARGETS = [
   { name: 'pi-cluster-mcp', accepts: [/^mcp-homelab\/McpTool\/[A-Za-z0-9_]+$/] },
 ];
 const RULES = new Set(['mcp-tool-defect']);   // the runtime's MCP_PLAN_RULES (test checks)
 const SEVERITIES = ['critical', 'high', 'medium', 'low', 'info'];
-// The intake's byte caps (factory/intake/render.py MAX_FIELD); clip below them so a long section is
+// The intake's byte caps (the contract's request.schema.json, vendor/factory-contract/); clip below them so a long section is
 // shortened here rather than refused there.
 const CAPS = { found: 4000, evidence: 8000, proposed_change: 4000, verify: 4000 };
 

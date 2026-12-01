@@ -1,4 +1,4 @@
-// The factory intake's callback (factory/intake/service.py notify) -> one ntfy push. Two events:
+// The factory intake's callback (mtgibbs/fabro-factory factory/intake/service.py notify) -> one ntfy push. Two events:
 //   submitted — a request became a Fabro run;  finished — the run ended (verdict, PR link, reasons).
 // The body is DATA from the intake (and, inside it, model-written titles/objections): clipped, never executed.
 const body = ($input.first().json || {}).body;

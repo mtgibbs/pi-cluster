@@ -47,7 +47,7 @@ connectors:
         - get_media_status       # Jellyfin/media pods when the alert is in a media namespace
 # `plan` (runtime 0.4.0): only the `mcp-tool-defect` rule (result.py AGENT_PLAN_RULES). n8n sends each such
 # plan to the factory intake, which may turn it into a PR on mtgibbs/pi-cluster-mcp for Matt to review
-# (docs/design/factory-intake.md). The report stays the alert's answer.
+# (mtgibbs/fabro-factory docs/design/factory-intake.md). The report stays the alert's answer.
 outputs: [report, plan]
 prompt: |
   You are the ops investigator for a home Kubernetes cluster (K3s on Raspberry Pi 5s, GitOps by

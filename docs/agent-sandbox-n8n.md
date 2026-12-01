@@ -353,7 +353,7 @@ ids), or paste the changed nodes in the editor — then deactivate/activate it a
 **after** the 0.2.0 runner is live; the old runner never queues, so the new JSON is harmless with it.
 `agent-run-manual.json` did not change and needs no re-import.
 
-**Re-import for the factory feeder (runtime 0.4.0, docs/design/factory-intake.md PR 3).** In order:
+**Re-import for the factory feeder (runtime 0.4.0, mtgibbs/fabro-factory docs/design/factory-intake.md, PR 3).** In order:
 1. Wait until `ghcr.io/mtgibbs/agent-runtime:0.4.0` exists (built on merge) — `ops-investigator` pins it.
 2. Create credential **`factory-intake-token`** (Header Auth, Name `Authorization`, Value `Bearer <token>`;
    token = 1Password `pi-cluster/factory-intake` field `token`, read into a variable, never typed inline).

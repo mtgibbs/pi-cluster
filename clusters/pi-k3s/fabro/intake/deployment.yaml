@@ -1,5 +1,5 @@
 # factory-intake — the one door from the research agents to the factory. n8n POSTs a request
-# (docs/design/factory-intake.md §1); this service renders the idea by code, applies admission
+# (mtgibbs/fabro-factory docs/design/factory-intake.md §1); this service renders the idea by code, applies admission
 # control (dedupe, cooldown, runs_per_day, the open-PR cap, the pause rule) and submits to Fabro
 # with gate_mode=auto. It holds Fabro's event stream open (no polling) and reports each finished
 # run to n8n. No Ingress: only n8n can reach it (networkpolicy.yaml).
@@ -43,7 +43,7 @@ spec:
         runAsNonRoot: true
       containers:
         - name: factory-intake
-          image: ghcr.io/mtgibbs/factory-intake:0.1.3 # {"$imagepolicy": "flux-system:factory-intake"}
+          image: ghcr.io/mtgibbs/fabro-factory/intake:0.1.3 # {"$imagepolicy": "flux-system:factory-intake"}
           ports:
             - containerPort: 8080
               name: http
