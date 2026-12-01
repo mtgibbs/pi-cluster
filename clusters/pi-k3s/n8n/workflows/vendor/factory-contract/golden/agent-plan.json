@@ -1,0 +1,54 @@
+{
+  "description": "One ops-investigator ledger (input to n8n Factory Requests) and the exact request it must produce. Hand-maintained; factory/contract/gen.py --check proves the intake accepts the envelope.",
+  "ledger": {
+    "run_id": "ops-investigator-7f3a",
+    "agent": "ops-investigator",
+    "outcome": "needs_human",
+    "exit_reason": "completed",
+    "summary": "s",
+    "outputs": [
+      {
+        "kind": "report",
+        "title": "r",
+        "body": "b"
+      },
+      {
+        "kind": "plan",
+        "title": "get_tailscale_status reports the tailnet down while it is up",
+        "severity": "low",
+        "fingerprint": {
+          "rule": "mcp-tool-defect",
+          "resource": "mcp-homelab/McpTool/get_tailscale_status"
+        },
+        "plan": {
+          "found": "get_tailscale_status returned connected=false",
+          "evidence": "homelab__get_tailscale_status: connected=false; homelab__curl_ingress 200",
+          "likely_cause": "inference: reads a stale field",
+          "proposed_change": "Report connected from the live peer state.",
+          "risk": "none",
+          "verify": "call get_tailscale_status while the tailnet is up: connected=true",
+          "rollback": "revert"
+        }
+      }
+    ]
+  },
+  "url": "http://factory-intake.fabro.svc.cluster.local:8080/requests",
+  "envelope": {
+    "v": 1,
+    "target": "pi-cluster-mcp",
+    "source": {
+      "kind": "agent",
+      "agent": "ops-investigator",
+      "run_id": "ops-investigator-7f3a"
+    },
+    "dedupe_key": "965713c5db3ce769968243555cb1339e5d9f2203f5480bff0fffc396134b3233",
+    "title": "get_tailscale_status reports the tailnet down while it is up",
+    "severity": "low",
+    "problem": {
+      "found": "get_tailscale_status returned connected=false",
+      "evidence": "homelab__get_tailscale_status: connected=false; homelab__curl_ingress 200",
+      "proposed_change": "Report connected from the live peer state.",
+      "verify": "call get_tailscale_status while the tailnet is up: connected=true"
+    }
+  }
+}

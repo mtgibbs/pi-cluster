@@ -1,0 +1,16 @@
+[
+  {
+    "name": "pi-cluster-mcp",
+    "repo": "mtgibbs/pi-cluster-mcp",
+    "workflow": "mcp",
+    "origins": [
+      "human",
+      "agent:ops-investigator",
+      "agent:mcp-researcher"
+    ],
+    "accepts": [
+      "^mcp-homelab/McpTool/[A-Za-z0-9_]+$"
+    ],
+    "intake_profile": "sonnet-writer"
+  }
+]
