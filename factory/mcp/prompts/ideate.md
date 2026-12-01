@@ -47,19 +47,23 @@ The factory runs it as `STRICT=1 bash specs/{{ inputs.spec }}/verify.sh` from th
 
 - `#!/usr/bin/env bash`, `set -uo pipefail`, `cd "$(git rev-parse --show-toplevel)"`. Exit 0 only if every check passes; exit non-zero otherwise. Print one PASS/FAIL line per check.
 - Offline and deterministic: no network, no cluster, no secrets, no sleeps. Under five minutes.
-- Every check asserts on something THIS change creates: a named test case in a named test file (grep for the exact `it('...')` title), a new export or config name, and a targeted run of the new tests (`npx vitest run src/__tests__/<file>.test.ts`).
+- Every check asserts on something THIS change creates, by RUNNING it: import the changed module with `npx tsx -e '…'` (or start the server the way a client would) and assert the exact output — a returned list, a status, an error code, a thrown message. These checks are the proof.
+- Do not depend on the text of the implementer's tests. Never grep a test file for titles, literals or matcher names: a rigor reviewer can always write a hollow test that satisfies a text check, and every round spent closing one such hole opens another (run 8EBJ8Y, 2026-11-30: five drafts, every objection a way to game a grep). Run the new tests by name too (`npx vitest run src/__tests__/<file>.test.ts`), but treat that as extra evidence, not the proof.
+- Grep only for artefacts that ARE the deliverable and have no runtime (a doc table row, a config key in a manifest).
+- The factory already runs `npm ci`, lint, typecheck, the FULL test suite (`npm test`) and build before `verify.sh`, and fails the run if any of them fails. Say so in spec.md §11 so reviewers know; do not repeat them in `verify.sh`.
 - It MUST FAIL on today's tree. The factory runs it before any implementation and rejects the spec if it passes. A check that passes before the change exists proves nothing.
 - Never `exit 0` unconditionally, never `|| true` on an assertion, no "pending" escapes.
 - Name the new test file(s) and test titles in spec.md §11 so the implementer creates exactly those.
 
-### Pin the assertions, not just the test titles
+### Pin the behaviour, not the tests
 
-The implementer writes the tests. A spec that fixes only test *titles* lets a wrong implementation ship with matching wrong tests and pass every check. So for each named test, spec.md §11 must state the fixture values going in and the exact values expected out, and `verify.sh` must grep the test file for those expected literals as well as the title. Lessons from earlier runs (each one was a real hole a judge found):
+The implementer writes the tests, so a check that reads them proves nothing a wrong implementation can't fake. Pin the BEHAVIOUR instead: for each outcome, spec.md §11 states the input and the exact expected output, and `verify.sh` runs the code on that input and compares. A wrong implementation then fails `verify.sh` however its tests are written. Lessons from earlier runs (each one was a real hole a judge found):
 
 - **Aggregation:** give each source DIFFERENT fixture numbers and state the expected total. Identical fixtures cannot tell "summed" from "first one wins".
 - **Counts:** assert an exact count per item (`=== 1` for each host), never "at most N". An upper bound passes at zero, which is usually the bug.
 - **The bug being fixed:** include a test that fails if the original bug comes back (for example: the second host is fetched without its own login).
-- **Handlers:** if a tool handler's output changes, a test must call that handler and assert on its output. Grepping source for a word is not a behaviour check.
+- **Handlers:** if a tool handler's output changes, `verify.sh` calls that handler (or the tool through the server) and asserts on its output. Grepping source for a word is not a behaviour check.
+- **Exact, not contains:** compare a whole list or object (`JSON.stringify` of the sorted names against the expected array), so an extra or missing item fails.
 - **Negative shape rules** ("field X is absent when …") need their own assertion.
 - **Tool summaries:** if `CLAUDE.md` requires a summary or verdict line, the spec says what it must read in each state (healthy, partial, down).
 
