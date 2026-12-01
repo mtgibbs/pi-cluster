@@ -43,6 +43,13 @@
       "separateMinorPatch": false
     },
     {
+      "description": "madnuttah/unbound tags are X.Y.Z-N (N = image revision) plus -quic/canary/latest/buildenv side tags. Default docker versioning treats '-N' as an incompatible suffix, so the old bare '1.19.0' pin never matched a newer tag and no PR was ever opened (found 2026-11-30: seven minors and a critical RCE behind). Track only the plain X.Y.Z-N line (N is the build, so image-only rebuilds propose too). Unbound is DNS for the whole house: prPriority puts it ahead of the open-PR rate limit queue.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["madnuttah/unbound"],
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-(?<build>\\d+)$",
+      "prPriority": 10
+    },
+    {
       "description": "Pi-hole uses CalVer YYYY.MM.patch",
       "matchPackageNames": ["pihole/pihole"],
       "versioning": "regex:^(?<major>\\d{4})\\.(?<minor>\\d{2})\\.(?<patch>\\d+)$"
