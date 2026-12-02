@@ -1,0 +1,54 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: mcp-media
+  namespace: mcp-homelab
+---
+# get_media_status lists the Jellyfin and Immich pods. No exec: fix_jellyfin_metadata uses the HTTP API.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: mcp-media
+  namespace: jellyfin
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: mcp-media
+  namespace: jellyfin
+subjects:
+  - kind: ServiceAccount
+    name: mcp-media
+    namespace: mcp-homelab
+roleRef:
+  kind: Role
+  name: mcp-media
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: mcp-media
+  namespace: immich
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: mcp-media
+  namespace: immich
+subjects:
+  - kind: ServiceAccount
+    name: mcp-media
+    namespace: mcp-homelab
+roleRef:
+  kind: Role
+  name: mcp-media
+  apiGroup: rbac.authorization.k8s.io

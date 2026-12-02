@@ -93,7 +93,7 @@ curated tables below, or `grep -r "remoteRef" clusters/`. To walk it as an agent
 
 ## Connectivity graph (auto-derived from `clusters/**`)
 
-_78 ExternalSecrets · 55 1Password items · 78 consumer edges · 20 shared identities. Skeleton is regenerated; the un-derivable consumers come from `docs/secrets-overlay.yaml`._
+_86 ExternalSecrets · 63 1Password items · 86 consumer edges · 20 shared identities. Skeleton is regenerated; the un-derivable consumers come from `docs/secrets-overlay.yaml`._
 
 ### Reuse lens — shared identities and their fan-out
 
@@ -151,6 +151,10 @@ graph LR
   nsg65ys --> nsujb4j
   n1onwzk3["mcp-homelab-secrets<br/>(mcp-homelab)"]
   nsg65ys --> n1onwzk3
+  n5uvems["mcp-household-secrets<br/>(mcp-homelab)"]
+  nsg65ys --> n5uvems
+  n1jf9vtl["mcp-media-secrets<br/>(mcp-homelab)"]
+  nsg65ys --> n1jf9vtl
   nghdbx9["mealie-ai-secret<br/>(mealie)"]
   nsg65ys --> nghdbx9
   nxmumnv(["🔑 mcp-homelab-readonly"])
@@ -196,6 +200,8 @@ graph LR
   n1k98biw["homepage-pihole-secondary<br/>(homepage)"]
   n1roymf4 --> n1k98biw
   n1roymf4 --> n1onwzk3
+  n1p110tl["mcp-network-debug-secrets<br/>(mcp-homelab)"]
+  n1roymf4 --> n1p110tl
   n3et26g["pihole-secret<br/>(pihole)"]
   n1roymf4 --> n3et26g
   n1ivmgwl(["🔑 radarr.lab.mtgibbs.dev"])
@@ -297,15 +303,33 @@ graph LR
 - **matrix** → 2 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
     - `backup-jobs/matrix-db-password`
     - `matrix/matrix-secret`
-- **mcp-homelab** `cluster-acting` → 3 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
+- **mcp-cluster-ops** → 1 ExternalSecret(s):
+    - `mcp-homelab/mcp-cluster-ops-secrets`
+- **mcp-cluster-ops-readonly** → 1 ExternalSecret(s):
+    - `mcp-homelab/mcp-cluster-ops-readonly`
+- **mcp-homelab** `cluster-acting` → 5 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
     - `homepage/homepage-servarr`
     - `mcp-homelab/mcp-homelab-secrets`
+    - `mcp-homelab/mcp-household-secrets`
+    - `mcp-homelab/mcp-media-secrets`
     - `mealie/mealie-ai-secret`
 - **mcp-homelab-readonly** → 4 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
     - `agents/agent-media-investigator`
     - `agents/agent-ops-investigator`
     - `agents/agent-sec-researcher`
     - `mcp-homelab/mcp-homelab-readonly`
+- **mcp-household** → 1 ExternalSecret(s):
+    - `mcp-homelab/mcp-household-secrets`
+- **mcp-household-readonly** → 1 ExternalSecret(s):
+    - `mcp-homelab/mcp-household-readonly`
+- **mcp-media** → 1 ExternalSecret(s):
+    - `mcp-homelab/mcp-media-secrets`
+- **mcp-media-readonly** → 1 ExternalSecret(s):
+    - `mcp-homelab/mcp-media-readonly`
+- **mcp-network-debug** → 1 ExternalSecret(s):
+    - `mcp-homelab/mcp-network-debug-secrets`
+- **mcp-network-debug-readonly** → 1 ExternalSecret(s):
+    - `mcp-homelab/mcp-network-debug-readonly`
 - **mealie** → 3 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
     - `backup-jobs/mealie-db-password`
     - `mealie/mealie-ai-secret`
@@ -339,10 +363,11 @@ graph LR
     - `ntfy/ntfy-secret`
 - **opensubtitles** → 1 ExternalSecret(s):
     - `media/opensubtitles-credentials`
-- **pihole** → 4 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
+- **pihole** → 5 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
     - `homepage/homepage-pihole`
     - `homepage/homepage-pihole-secondary`
     - `mcp-homelab/mcp-homelab-secrets`
+    - `mcp-homelab/mcp-network-debug-secrets`
     - `pihole/pihole-secret`
 - **private-exit-node** → 1 ExternalSecret(s):
     - `private-exit-node/exit-node-secrets`
@@ -528,6 +553,12 @@ graph LR
   produces Secret `matrix-secret` in `matrix`
     → `matrix/matrix-postgresql` (Deployment, env)
     → `matrix/synapse` (Deployment, volume)
+- **`mcp-homelab/mcp-cluster-ops-readonly`** ← `mcp-cluster-ops-readonly`
+  produces Secret `mcp-cluster-ops-readonly` in `mcp-homelab`
+    → `mcp-homelab/mcp-cluster-ops` (Deployment, env)
+- **`mcp-homelab/mcp-cluster-ops-secrets`** ← `mcp-cluster-ops`
+  produces Secret `mcp-cluster-ops-secrets` in `mcp-homelab`
+    → `mcp-homelab/mcp-cluster-ops` (Deployment, env)
 - **`mcp-homelab/mcp-homelab-readonly`** ← `mcp-homelab-readonly`
   produces Secret `mcp-homelab-readonly` in `mcp-homelab`
     → `mcp-homelab/mcp-homelab` (Deployment, env)
@@ -535,6 +566,24 @@ graph LR
   produces Secret `mcp-homelab-secrets` in `mcp-homelab`
     → `mcp-homelab/mcp-homelab` (Deployment, env)
     → `mcp-homelab/mcp-homelab` (Deployment, volume)
+- **`mcp-homelab/mcp-household-readonly`** ← `mcp-household-readonly`
+  produces Secret `mcp-household-readonly` in `mcp-homelab`
+    → `mcp-homelab/mcp-household` (Deployment, env)
+- **`mcp-homelab/mcp-household-secrets`** ← `mcp-homelab`, `mcp-household`
+  produces Secret `mcp-household-secrets` in `mcp-homelab`
+    → `mcp-homelab/mcp-household` (Deployment, env)
+- **`mcp-homelab/mcp-media-readonly`** ← `mcp-media-readonly`
+  produces Secret `mcp-media-readonly` in `mcp-homelab`
+    → `mcp-homelab/mcp-media` (Deployment, env)
+- **`mcp-homelab/mcp-media-secrets`** ← `mcp-homelab`, `mcp-media`
+  produces Secret `mcp-media-secrets` in `mcp-homelab`
+    → `mcp-homelab/mcp-media` (Deployment, env)
+- **`mcp-homelab/mcp-network-debug-readonly`** ← `mcp-network-debug-readonly`
+  produces Secret `mcp-network-debug-readonly` in `mcp-homelab`
+    → `mcp-homelab/mcp-network-debug` (Deployment, env)
+- **`mcp-homelab/mcp-network-debug-secrets`** ← `mcp-network-debug`, `pihole`
+  produces Secret `mcp-network-debug-secrets` in `mcp-homelab`
+    → `mcp-homelab/mcp-network-debug` (Deployment, env)
 - **`mealie/mealie-ai-secret`** ← `mcp-homelab`, `mealie`
   produces Secret `mealie-ai-secret` in `mealie`
     → `mealie/mealie-ai-provider-bootstrap-v3` (Job, env)

@@ -1,0 +1,108 @@
+# mcp-cluster-ops: 15 tools. Kubernetes reads + restart/reconcile/refresh/trigger. No exec, no app credentials.
+# Same image as the all-roles mcp-homelab Deployment; docs/design/role-split.md in pi-cluster-mcp.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-cluster-ops
+  namespace: mcp-homelab
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: mcp-cluster-ops
+  template:
+    metadata:
+      labels:
+        app: mcp-cluster-ops
+    spec:
+      serviceAccountName: mcp-cluster-ops
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: mcp
+          image: ghcr.io/mtgibbs/pi-cluster-mcp:0.2.2 # {"$imagepolicy": "flux-system:mcp-homelab"}
+          ports:
+            - containerPort: 3000
+              name: http
+          env:
+            - name: MCP_TRANSPORT
+              value: "http"
+            - name: MCP_PORT
+              value: "3000"
+            # Only this role's tools are exposed; a missing credential of the role stops startup.
+            - name: MCP_ROLES
+              value: "cluster-ops"
+            - name: MCP_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: mcp-cluster-ops-secrets
+                  key: api-key
+            - name: MCP_READONLY_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: mcp-cluster-ops-readonly
+                  key: api-key
+          resources:
+            requests:
+              cpu: 25m
+              memory: 96Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-cluster-ops
+  namespace: mcp-homelab
+spec:
+  selector:
+    app: mcp-cluster-ops
+  ports:
+    - port: 3000
+      targetPort: http
+      name: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mcp-cluster-ops
+  namespace: mcp-homelab
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - "mcp-cluster-ops.lab.mtgibbs.dev"
+      secretName: mcp-cluster-ops-tls
+  rules:
+    - host: "mcp-cluster-ops.lab.mtgibbs.dev"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: mcp-cluster-ops
+                port:
+                  number: 3000
