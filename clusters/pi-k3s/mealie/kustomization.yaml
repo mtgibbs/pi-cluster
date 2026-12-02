@@ -9,5 +9,7 @@ resources:
   - deployment.yaml
   - service.yaml
   - ingress.yaml
-  - ai-provider-bootstrap.yaml
+  # Spun down 2026-12-02: the bootstrap Job calls the Mealie API, and with Mealie at 0 replicas
+  # it would fail every day once its 24h TTL lets Flux recreate it. Uncomment when bringing Mealie back.
+  # - ai-provider-bootstrap.yaml
   - ai-prompts.yaml
