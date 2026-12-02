@@ -93,6 +93,31 @@ Then delete the now-`Released` PV (`Retain` leaves a stale `claimRef` that block
 let Flux recreate both. See `.claude/skills/media-services/SKILL.md` for the NFS mount-options
 rationale (soft for read-only, hard for read-write).
 
+## Changing a Deployment's strategy: RollingUpdate → Recreate (two PRs)
+
+Switching a live Deployment straight to `strategy: {type: Recreate}` **fails Flux's dry-run** and wedges the
+whole Kustomization, because Flux applies a Kustomization all-or-nothing:
+
+```
+spec.strategy.rollingUpdate: Forbidden: may not be specified when strategy `type` is 'Recreate'
+```
+
+When the Deployment was created, the API server defaulted `rollingUpdate{maxSurge:25%,maxUnavailable:25%}`,
+and **no field manager owns** those values. Server-side apply only removes fields its own manager owns, so
+the old `rollingUpdate` survives next to `type: Recreate`. Writing `rollingUpdate: null` doesn't help.
+
+**What works: two PRs.**
+1. Set `type: RollingUpdate` with **non-default** values, e.g. `maxSurge: 0` / `maxUnavailable: 1`. Wait until
+   the Kustomization is Ready on that revision. Flux (force-)applies the change, and kustomize-controller now
+   owns `rollingUpdate`. The pod template is untouched, so nothing restarts.
+2. Switch to `type: Recreate`. Server-side apply drops the owned `rollingUpdate`, and validation passes.
+
+**Gotcha: restating the defaults verbatim in step 1 does nothing.** Flux strips `metadata.managedFields`
+before its drift check (`hasDrifted` in fluxcd/pkg `ssa`). A change that only moves field ownership counts as
+"unchanged", so Flux never applies it. A plain `kubectl apply --server-side` test won't show this: it has no
+skip-if-unchanged step. Learned via #306 → #310 (no-op) → #311 (wedged again) → #312 → the final PR
+(2026-12-02).
+
 ## Kustomize Best Practices
 
 ### Namespace Transformer (IMPORTANT)
