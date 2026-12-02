@@ -288,12 +288,15 @@ data:
       "retryInterval": 30,
       "maxretries": 3
     }
+  # Mealie spun down 2026-12-02: paused, not removed (ON_DELETE=keep would leave a removed
+  # monitor alerting). Set active back to true when reviving it (docs/recipecate.md).
   mealie.json: |
     {
       "notification_name_list": ["discord"],
       "type": "http",
       "name": "Mealie",
       "url": "https://recipes.lab.mtgibbs.dev/api/app/about",
+      "active": false,
       "interval": 60,
       "retryInterval": 30,
       "maxretries": 3

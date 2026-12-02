@@ -23,7 +23,7 @@ metadata:
   name: mealie-postgresql
   namespace: mealie
 spec:
-  replicas: 1
+  replicas: 0  # SPUN DOWN 2026-12-02 — data kept on mealie-postgresql-data
   strategy:
     type: Recreate
   selector:

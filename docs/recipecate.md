@@ -1,6 +1,12 @@
 # Recipecate — Recipe Homestead Build Plan
 
 **Status:** PLANNED (research completed 2026-07-12) · **Owner:** Matt · **Orchestrator:** Claude
+
+> **Status: spun down 2026-12-02.** The family wasn't using it ("dead weight"). Nothing was deleted.
+> Both Deployments sit at `replicas: 0`, and the data stays put: the `mealie-data` PVC holds
+> images and assets, and `mealie-postgresql-data` holds the database. The 1Password items,
+> ExternalSecrets and ingress also remain. See [Bringing Mealie back](#bringing-mealie-back)
+> at the end of this doc.
 **Goal:** A self-hosted, forever-durable home for the family's recipes — replacing Paprika 3 —
 with the killer feature preserved: paste any recipe URL *or Instagram reel* and the recipe is
 captured, structured, and protected on the homestead.
@@ -193,3 +199,38 @@ and `OIDC_*` (full OIDC support exists; revisit when Authelia lands in Beelink P
 stay archived as design reference. The structured-ingredient → derived-shopping-list model they
 pioneered is satisfied by Mealie; the Angular UI is revivable against Mealie's OpenAPI surface if
 a custom family frontend is ever wanted.
+
+---
+
+## Bringing Mealie back
+
+Mealie was spun down on 2026-12-02 by scaling it to zero. It was not deleted. To revive it, open one PR
+that does the following:
+
+1. **Scale it back up.** Set `replicas: 1` in `clusters/pi-k3s/mealie/postgresql.yaml` and in
+   `clusters/pi-k3s/mealie/deployment.yaml`. The data is still on the PVCs, so Mealie starts
+   exactly where it stopped, on v3.24.0.
+2. **Re-enable the AI-provider bootstrap.** Uncomment `ai-provider-bootstrap.yaml` in
+   `clusters/pi-k3s/mealie/kustomization.yaml`. Bump the Job's name suffix (`-v3` → `-v4`) if it
+   needs to run again. Its scoped LiteLLM key still lives in 1Password.
+3. **Re-enable the nightly DB dump.** Uncomment the `backup_target "mealie"` line in
+   `clusters/pi-k3s/backup-jobs/postgres-backup-cronjob.yaml`. The PVC rsync
+   (`mealie_mealie-data` in `media-backup-cronjob.yaml`) never stopped.
+4. **Restore the dashboard and the monitor.** Re-add the Homepage tile (`homepage/configmap.yaml`,
+   *Media & Library* group; `git show <spin-down merge commit>` has the block). In
+   `uptime-kuma/autokuma-monitors.yaml`, set `"active": true` on `mealie.json`. The monitor was paused
+   rather than removed, because AutoKuma runs `ON_DELETE=keep` and a removed monitor would keep alerting.
+5. **Then upgrade separately.** The pending upgrade (v3.24 → v3.31+, Renovate PR #238, closed) has two
+   breaking changes:
+   - **v3.26:** outgoing requests (URL import, image fetch, webhooks, recipe actions) may only reach
+     public addresses. Anything in-cluster or on the tailnet needs `HTTP_ALLOW_LIST`
+     (hostnames or CIDRs, e.g. `100.64.0.0/10`).
+   - **v3.30:** `OPENAI_CUSTOM_PROMPT_DIR` is removed. On first start Mealie imports the
+     `ai-prompts.yaml` prompts into its database, and from then on they are edited in the app.
+     Decide how to keep them as code (export or check them in via the API) before upgrading.
+
+The homelab MCP's Mealie tools (`get_mealie_status`, `search_mealie_recipes`, …) stayed registered.
+They return errors while Mealie is down, and they work again once it is back.
+
+If the data is gone, restore it from the backups: the Postgres dump is under `postgres/` from the
+2026-11-29 run, and the `mealie_mealie-data` rsync is on the QNAP. See `.claude/skills/backup-ops/SKILL.md`.

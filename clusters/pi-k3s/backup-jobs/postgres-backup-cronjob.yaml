@@ -84,7 +84,9 @@ spec:
 
                   backup_target "immich" "immich-postgresql.immich.svc.cluster.local" "immich" "immich" "$DB_PASSWORD"
                   backup_target "n8n" "n8n-postgresql.n8n.svc.cluster.local" "n8n" "n8n" "$N8N_DB_PASSWORD"
-                  backup_target "mealie" "mealie-postgresql.mealie.svc.cluster.local" "mealie" "mealie" "$MEALIE_DB_PASSWORD"
+                  # Mealie spun down 2026-12-02 (Postgres at 0 replicas, so this target would fail the whole job).
+                  # Uncomment when bringing Mealie back. Last dump: the 2026-11-29 run.
+                  # backup_target "mealie" "mealie-postgresql.mealie.svc.cluster.local" "mealie" "mealie" "$MEALIE_DB_PASSWORD"
                   # Matrix's database is named "synapse" (namespace matrix). Restore
                   # target must be C-locale — Synapse refuses non-C collation — but the
                   # custom-format dump is locale-agnostic, so that's a restore concern.

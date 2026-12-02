@@ -79,7 +79,7 @@ regardless of service (see [Route the work](#2-route-the-work--read--investigate
 | **Sonarr / Radarr / Bazarr / SAB API** | `.claude/skills/servarr-ops/SKILL.md` | direct API via helper |
 | **Backups** | `.claude/skills/backup-ops/SKILL.md` | `cluster-ops` |
 | **Certificates** | `.claude/skills/cert-tls/SKILL.md` | `cluster-ops` |
-| **Mealie / Recipes** | `docs/recipecate.md` (build plan + AI-provider mechanics) | MCP direct; `cluster-ops` for manifests |
+| **Mealie / Recipes** (**spun down 2026-12-02**) | `docs/recipecate.md` (build plan, AI-provider mechanics, "Bringing Mealie back") | MCP direct; `cluster-ops` for manifests |
 | **Flux / GitOps — reference** | `docs/flux-gitops.md` (dependency chain, reconcile-source-first, PV mutability, branch protection) | `cluster-ops` |
 | **Flux / GitOps — doing it** | `.claude/skills/flux-deployment/SKILL.md` (deploy a Kustomization/HelmRelease, triage a failed sync) | `cluster-ops` |
 | **Adding a brand-new service** | `.claude/skills/add-service/SKILL.md` (full scaffold: ns/deploy/svc/ingress/ExternalSecret + Flux + Homepage + AutoKuma) | `cluster-ops` |
