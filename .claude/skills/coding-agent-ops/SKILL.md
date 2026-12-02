@@ -106,7 +106,12 @@ dedicated opencode **agent**, not more coding-brief prose:
 - **Launcher:** `oc ops` (in `scripts/oc`) — reads the four **full** role keys
   (`op://pi-cluster/mcp-<role>/api-key`, decided 2026-12-02) from 1Password with Touch ID,
   exports them as `MCP_{CLUSTER_OPS,NETWORK_DEBUG,MEDIA,HOUSEHOLD}_KEY`, and execs
-  `opencode --standalone --agent ops`. `--standalone` matters: opencode >= 2 runs a shared
+  `opencode --standalone` (`oc ops run …` → `opencode run --standalone --agent ops …`). The
+  four role servers and `default_agent: ops` are injected by the launcher through
+  `OPENCODE_CONFIG_CONTENT` — they are **not** in `opencode.json`, so plain `oc` sessions
+  never try them (they'd have no keys and show all four as `failed`), and opencode 2.x's TUI
+  command has no `--agent` flag. Setting `enabled: false` in the file and `true` in
+  `OPENCODE_CONFIG_CONTENT` does **not** work (the file wins). `--standalone` matters: opencode >= 2 runs a shared
   background service (`opencode serve --service`) that keeps its own env, so without it the
   keys never reach the MCP connections (401) — and the shared service, which unattended
   `oc run` loops also use, never holds a full key. Plain `oc` / `oc run` get no homelab
@@ -114,17 +119,11 @@ dedicated opencode **agent**, not more coding-brief prose:
   human present.
 - **Machine-local wiring (NOT in git — merge into the repo-root `opencode.json` on each
   machine; while there, DELETE any `mcpServers` key, that's Claude's schema and throws
-  `ConfigInvalidError`):**
+  `ConfigInvalidError`; and delete any `homelab*` entry under `mcp`, the launcher owns those):**
 
   ```jsonc
   {
     "$schema": "https://opencode.ai/config.json",
-    "mcp": {
-      "homelab-cluster-ops":   { "type": "remote", "url": "https://mcp-cluster-ops.lab.mtgibbs.dev/mcp",   "enabled": true, "headers": { "X-API-Key": "{env:MCP_CLUSTER_OPS_KEY}" } },
-      "homelab-network-debug": { "type": "remote", "url": "https://mcp-network-debug.lab.mtgibbs.dev/mcp", "enabled": true, "headers": { "X-API-Key": "{env:MCP_NETWORK_DEBUG_KEY}" } },
-      "homelab-media":         { "type": "remote", "url": "https://mcp-media.lab.mtgibbs.dev/mcp",         "enabled": true, "headers": { "X-API-Key": "{env:MCP_MEDIA_KEY}" } },
-      "homelab-household":     { "type": "remote", "url": "https://mcp-household.lab.mtgibbs.dev/mcp",     "enabled": true, "headers": { "X-API-Key": "{env:MCP_HOUSEHOLD_KEY}" } }
-    },
     "tools": { "homelab-*": false },
     "permission": { "bash": { "kubectl *": "deny", "op *": "deny", "*": "allow" } }
   }
