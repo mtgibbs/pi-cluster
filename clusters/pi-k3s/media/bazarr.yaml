@@ -5,12 +5,17 @@ metadata:
   namespace: media
 spec:
   replicas: 1
-  # Recreate, not RollingUpdate: the old pod must stop before the new one opens the
-  # same SQLite config DB. A rolling update overlaps them, which is unsafe during a
-  # one-way schema migration (Radarr 7 / Prowlarr 3 / Seerr 3, PR #304). It also suits
-  # the RWO local-path config PVCs. Cost: a few seconds of downtime per rollout.
+  # STEP A of 2 (see PR #306 and the PR that follows this one). The target is Recreate:
+  # the old pod must stop before the new one opens the same SQLite config DB.
+  # Switching straight to Recreate fails Flux's server-side apply: the API server
+  # defaulted rollingUpdate{25%,25%} with no field owner, so Flux can't drop it, and
+  # "rollingUpdate may not be specified when type is Recreate". This step changes nothing
+  # at runtime; it only makes Flux the owner of those defaults so step B can remove them.
   strategy:
-    type: Recreate
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
   selector:
     matchLabels:
       app: bazarr
