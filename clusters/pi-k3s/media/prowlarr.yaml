@@ -24,7 +24,7 @@ spec:
                       - pi5-worker-1
       containers:
         - name: prowlarr
-          image: linuxserver/prowlarr:2.3.5
+          image: linuxserver/prowlarr:3.1.0
           env:
             - name: PUID
               value: "1029"

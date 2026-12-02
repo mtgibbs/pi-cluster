@@ -349,7 +349,7 @@ _Images are listed **without tags** on purpose — this map is topology, and the
 - **Deployment/bazarr** — `linuxserver/bazarr`
 - **Deployment/calibre-web** — `lscr.io/linuxserver/calibre-web`
 - **Deployment/flaresolverr** — `ghcr.io/flaresolverr/flaresolverr`
-- **Deployment/jellyseerr** — `fallenbagel/jellyseerr`
+- **Deployment/jellyseerr** — `busybox`, `ghcr.io/seerr-team/seerr`
 - **Deployment/lazylibrarian** — `lscr.io/linuxserver/lazylibrarian`
 - **Deployment/lidarr** — `linuxserver/lidarr`
 - **Deployment/prowlarr** — `linuxserver/prowlarr`

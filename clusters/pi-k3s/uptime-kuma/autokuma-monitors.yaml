@@ -238,7 +238,7 @@ data:
     {
       "notification_name_list": ["discord"],
       "type": "http",
-      "name": "Jellyseerr",
+      "name": "Seerr",
       "url": "https://requests.lab.mtgibbs.dev/api/v1/status",
       "interval": 60,
       "retryInterval": 30,

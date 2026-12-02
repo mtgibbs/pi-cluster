@@ -217,7 +217,7 @@ data:
               key: "{{HOMEPAGE_VAR_IMMICH_API_KEY}}"
               version: 2
               fields: ["photos", "videos", "storage"]
-        - Jellyseerr:
+        - Seerr:
             icon: jellyseerr.png
             href: https://requests.lab.mtgibbs.dev
             description: Media Requests

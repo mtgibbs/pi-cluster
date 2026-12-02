@@ -22,9 +22,32 @@ spec:
                     operator: In
                     values:
                       - pi5-worker-1
+      # Seerr (the renamed Jellyseerr, ghcr.io/seerr-team/seerr) no longer ships an
+      # init process: the upstream guide says run it with `--init`. Sharing the PID
+      # namespace makes the pod's pause container PID 1, which reaps zombies the same way.
+      shareProcessNamespace: true
+      # Seerr runs as the image's `node` user (UID 1000), not root as Jellyseerr did.
+      # The jellyseerr-config PVC is local-path (hostPath), so fsGroup can't fix ownership.
+      # This one-shot root chown hands the existing config to UID 1000. It is idempotent,
+      # and a rollback to the old root image can still read the files.
+      initContainers:
+        - name: chown-config
+          image: busybox:1.38.0
+          command: ["sh", "-c", "chown -R 1000:1000 /app/config"]
+          securityContext:
+            runAsUser: 0
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
       containers:
         - name: jellyseerr
-          image: fallenbagel/jellyseerr:2.7.3
+          # First start migrates the Jellyseerr 2.7.3 DB to Seerr 3.x in place (one-way).
+          # Rollback = restore jellyseerr-config from the media-backup, then revert this line.
+          image: ghcr.io/seerr-team/seerr:v3.5.2
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
           env:
             - name: TZ
               value: America/Chicago
@@ -33,7 +56,8 @@ spec:
           ports:
             - containerPort: 5055
           readinessProbe:
-            tcpSocket:
+            httpGet:
+              path: /api/v1/status
               port: 5055
             initialDelaySeconds: 10
             periodSeconds: 10
