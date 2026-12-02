@@ -5,6 +5,12 @@ metadata:
   namespace: media
 spec:
   replicas: 1
+  # Recreate, not RollingUpdate: the old pod must stop before the new one opens the
+  # same SQLite config DB. A rolling update overlaps them, which is unsafe during a
+  # one-way schema migration (Radarr 7 / Prowlarr 3 / Seerr 3, PR #304). It also suits
+  # the RWO local-path config PVCs. Cost: a few seconds of downtime per rollout.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: radarr
