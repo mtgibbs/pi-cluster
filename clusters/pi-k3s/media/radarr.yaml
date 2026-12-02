@@ -24,7 +24,7 @@ spec:
                       - pi5-worker-1
       containers:
         - name: radarr
-          image: linuxserver/radarr:6.1.1
+          image: linuxserver/radarr:7.0.3
           env:
             - name: PUID
               value: "1029"
