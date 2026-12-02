@@ -46,7 +46,12 @@ spec:
           containers:
             main:
               image:
-                tag: v2.7.5
+                # v3 (2026-12-02): server-side DB migration is one-way. Rollback = restore the
+                # immich DB from the postgres-backup dump taken right before, then revert this.
+                # Chart deliberately left at 0.10.3: 0.13 rewrote the values schema; bump it
+                # separately. v3 dropped only ML env vars (ML is off here) and pgvecto.rs
+                # (we use pgvector), so no env changes are needed.
+                tag: v3.4.2
               env:
                 TZ: "America/New_York"
                 REVERSE_GEOCODING_PRECISION: "1"
