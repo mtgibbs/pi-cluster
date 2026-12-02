@@ -39,8 +39,11 @@ curated tables below, or `grep -r "remoteRef" clusters/`. To walk it as an agent
   vault is readable without a human in the loop; putting a cluster-acting cred there silently removes
   the Touch ID gate. When in doubt, it stays in `pi-cluster`. (That's why `mcp-homelab` — the full MCP
   key plus `nas-private-key` — stays put. The homelab MCP got a separate **read-only** key instead,
-  `mcp-homelab-readonly`, which the server scopes to `readOnly: true` tools: `.mcp.json` server
-  `homelab` uses it with no prompt; `homelab-admin` uses the full key via Touch ID, disabled by default.)
+  `mcp-homelab-readonly`, which the server scopes to `readOnly: true` tools.) The per-role servers
+  follow the same split: full keys `mcp-<role>` in `pi-cluster`, read-only `mcp-<role>-readonly` in
+  `homelab-agent`. Laptop tools use the full role keys (decided 2026-12-02): Claude via the
+  user-scope helper `~/.claude/bin/homelab-mcp-headers` (Touch ID on connect), `oc ops` via
+  1Password at launch; neither ever writes them to the Keychain.
 - **Moving an item into `homelab-agent`:** repoint its ExternalSecret's `secretStoreRef.name` to
   `onepassword-homelab-agent` in the same PR, or it stops syncing (the old store can't see the item).
 - Service-account vault grants are fixed at creation, so each vault/reader pair has its own SA token.

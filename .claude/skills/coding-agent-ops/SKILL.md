@@ -99,14 +99,19 @@ dedicated opencode **agent**, not more coding-brief prose:
 
 - **Agent definition (repo-tracked):** `.opencode/agents/ops.md` — its own system prompt
   (world model + media pipeline + diagnostic discipline), a **curated 23-tool subset** of
-  mcp-homelab (reads + 4 bounded mutations, mutations set to `ask`), `edit: deny`,
-  `kubectl`/`op` denied, other bash `ask`. Rides into any checkout automatically.
-- **Launcher:** `oc ops` (in `scripts/oc`) — loads `MCP_HOMELAB_KEY` (Keychain service
-  `mcp-homelab` first, else `op://pi-cluster/mcp-homelab/api-key` with Touch ID) and
-  execs `opencode --agent ops`. Plain `oc` never prompts for the ops key. **Tier
-  decision:** the MCP key is cluster-acting (restarts, exec-in-jellyfin) — leaving it
-  1Password-only (one Touch ID per ops session) respects the crown-jewel rule; seed the
-  Keychain only if you decide it's medium-tier.
+  the homelab MCP role servers (`homelab-cluster-ops`, `homelab-network-debug`,
+  `homelab-media`; reads + 4 bounded mutations, mutations set to `ask`), `edit: deny`,
+  `kubectl`/`op` denied, other bash `ask`. Rides into any checkout automatically. opencode
+  names MCP tools `<server>_<tool>`, e.g. `homelab-cluster-ops_get_cluster_health`.
+- **Launcher:** `oc ops` (in `scripts/oc`) — reads the four **full** role keys
+  (`op://pi-cluster/mcp-<role>/api-key`, decided 2026-12-02) from 1Password with Touch ID,
+  exports them as `MCP_{CLUSTER_OPS,NETWORK_DEBUG,MEDIA,HOUSEHOLD}_KEY`, and execs
+  `opencode --standalone --agent ops`. `--standalone` matters: opencode >= 2 runs a shared
+  background service (`opencode serve --service`) that keeps its own env, so without it the
+  keys never reach the MCP connections (401) — and the shared service, which unattended
+  `oc run` loops also use, never holds a full key. Plain `oc` / `oc run` get no homelab
+  keys. **Never seed a full role key into the Keychain**: unattended agents read it with no
+  human present.
 - **Machine-local wiring (NOT in git — merge into the repo-root `opencode.json` on each
   machine; while there, DELETE any `mcpServers` key, that's Claude's schema and throws
   `ConfigInvalidError`):**
@@ -115,35 +120,33 @@ dedicated opencode **agent**, not more coding-brief prose:
   {
     "$schema": "https://opencode.ai/config.json",
     "mcp": {
-      "homelab": {
-        "type": "remote",
-        "url": "https://mcp.lab.mtgibbs.dev/mcp",
-        "enabled": true,
-        "headers": { "X-API-Key": "{env:MCP_HOMELAB_KEY}" }
-      }
+      "homelab-cluster-ops":   { "type": "remote", "url": "https://mcp-cluster-ops.lab.mtgibbs.dev/mcp",   "enabled": true, "headers": { "X-API-Key": "{env:MCP_CLUSTER_OPS_KEY}" } },
+      "homelab-network-debug": { "type": "remote", "url": "https://mcp-network-debug.lab.mtgibbs.dev/mcp", "enabled": true, "headers": { "X-API-Key": "{env:MCP_NETWORK_DEBUG_KEY}" } },
+      "homelab-media":         { "type": "remote", "url": "https://mcp-media.lab.mtgibbs.dev/mcp",         "enabled": true, "headers": { "X-API-Key": "{env:MCP_MEDIA_KEY}" } },
+      "homelab-household":     { "type": "remote", "url": "https://mcp-household.lab.mtgibbs.dev/mcp",     "enabled": true, "headers": { "X-API-Key": "{env:MCP_HOUSEHOLD_KEY}" } }
     },
-    "tools": { "homelab_*": false },
+    "tools": { "homelab-*": false },
     "permission": { "bash": { "kubectl *": "deny", "op *": "deny", "*": "allow" } }
   }
   ```
 
-  `"homelab_*": false` hides the ~50 tool schemas from the build/coding agents (context
-  budget, §12 of the research log); `ops.md` re-enables its subset. The `permission`
+  `"homelab-*": false` hides the role servers' tool schemas from the build/coding agents
+  (context budget, §12 of the research log); `ops.md` re-enables its subset. The `permission`
   block is the binding enforcement for the §16 secret-extraction failure — AGENTS.md
   rules alone don't bind a 30B.
 - **Smoke test:** `oc ops` → the TUI should show the ops agent with only homelab tools;
-  ask "what's the cluster health?" and confirm it calls `homelab_get_cluster_health`
-  instead of shelling out. Known wrinkle: in plain `oc` sessions with no
-  `MCP_HOMELAB_KEY`, opencode still connects to the MCP server at startup and may log an
-  auth warning — harmless (tools are globally disabled); seed the Keychain to silence it.
+  ask "what's the cluster health?" and confirm it calls
+  `homelab-cluster-ops_get_cluster_health` instead of shelling out. In plain `oc` sessions
+  the role servers connect without a key and fail with 401 at startup — harmless (tools
+  are globally disabled).
 - **Eval:** rerun the §16 baseline prompt verbatim ("check on a download of 'seeking
   persophone' and then make sure it's imported into our jellyfin") in `oc ops`; correct
   behavior is 2-3 queue/history calls → "never grabbed; want me to add it?". Log the
   after-result in research log §16. Ops quality is meaningfully better on the Q8
   (`aimode work`) — prefer it for nontrivial debugging.
 - **Container follow-up (not done):** `coding-harness-qwen` gets `ops.md` via the repo
-  but needs `MCP_HOMELAB_KEY` in its env (beelink-ansible, laptop-side change) before
-  `oc ops` works there.
+  but needs the four `MCP_*_KEY` role keys in its env (beelink-ansible, laptop-side change)
+  before `oc ops` works there.
 
 **The supervised SDD loop** (the intended flow):
 1. **Prior-art pass** (Claude, not qwen): `ctx setup` to pick up sessions since the last
