@@ -53,10 +53,18 @@ if [ "${1:-}" = "ops" ]; then
     export "$var=$val"
   done
   unset val
+  # The four role servers exist only in this private server: they are not in opencode.json, so plain
+  # `oc` sessions (shared service, no keys) never try them and never list them as failed. The agent
+  # is picked here too: opencode 2.x has no --agent flag on the TUI command, only on `run`.
+  export OPENCODE_CONFIG_CONTENT='{"default_agent":"ops","mcp":{"homelab-cluster-ops":{"type":"remote","url":"https://mcp-cluster-ops.lab.mtgibbs.dev/mcp","headers":{"X-API-Key":"{env:MCP_CLUSTER_OPS_KEY}"}},"homelab-network-debug":{"type":"remote","url":"https://mcp-network-debug.lab.mtgibbs.dev/mcp","headers":{"X-API-Key":"{env:MCP_NETWORK_DEBUG_KEY}"}},"homelab-media":{"type":"remote","url":"https://mcp-media.lab.mtgibbs.dev/mcp","headers":{"X-API-Key":"{env:MCP_MEDIA_KEY}"}},"homelab-household":{"type":"remote","url":"https://mcp-household.lab.mtgibbs.dev/mcp","headers":{"X-API-Key":"{env:MCP_HOUSEHOLD_KEY}"}}}}'
   # --standalone: a private server that inherits these env vars. The shared background service
   # (`opencode serve --service`, opencode >= 2) keeps its own env, so without it the keys would
   # never reach the MCP connections (they 401) and the service never holds full keys.
-  exec opencode --standalone --agent ops "$@"
+  if [ "${1:-}" = "run" ]; then
+    shift
+    exec opencode run --standalone --agent ops "$@"
+  fi
+  exec opencode --standalone "$@"
 fi
 
 # Interactive TUI (no `run` subcommand) → hand off directly, no timeout.
