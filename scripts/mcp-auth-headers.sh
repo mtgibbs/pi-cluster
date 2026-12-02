@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
-# Claude Code MCP `headersHelper` for the homelab HTTP MCP servers (.mcp.json).
+# Claude Code MCP `headersHelper` for this repo's HTTP MCP servers (.mcp.json).
+#
+# The homelab MCP role servers (homelab-cluster-ops/-network-debug/-media/-household) are
+# user-scope servers in ~/.claude.json with their own helper, ~/.claude/bin/homelab-mcp-headers
+# (full keys, pi-cluster vault, Touch ID); they are no longer configured per project.
 #
 # Claude Code runs this on each connect with CLAUDE_CODE_MCP_SERVER_NAME set and expects a JSON
 # object of headers on stdout — nothing else — within 10s. Replaces the old `.zshrc` `mcp-auth`
@@ -30,10 +34,6 @@ server="${CLAUDE_CODE_MCP_SERVER_NAME:-}"
 
 case "$server" in
   local-llm)     vault="$VAULT_HOMELAB_AGENT"; ref="op://$VAULT_HOMELAB_AGENT/gdqku6lz7ohyuhlh4khr67howq/password" ;;
-  # Read-only key: read tools only, so Tier 1 — no prompt.
-  homelab)       vault="$VAULT_HOMELAB_AGENT"; ref="op://$VAULT_HOMELAB_AGENT/kbqwiw4v6xvxjideartivub6pq/password" ;;
-  # Full key: restart/reconcile/backup tools — Tier 2, Touch ID. Connect only when making changes.
-  homelab-admin) vault="$VAULT_PI_CLUSTER";    ref="op://$VAULT_PI_CLUSTER/mkxiuzs5i3pvsvecgbdcfu65m4/api-key" ;;
   *) die "no credential mapping for MCP server '$server'" ;;
 esac
 

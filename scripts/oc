@@ -35,25 +35,29 @@ if [ -z "$KEY" ]; then
 fi
 export OPENCODE_QWEN_KEY="$KEY"
 
-# Homelab MCP key (the `ops` diagnostician agent — .opencode/agents/ops.md).
-# Keychain hit is free on any launch; only `oc ops` REQUIRES the key and falls back
-# to 1Password (Touch ID) — plain coding sessions never prompt for it. Optional seed:
-#   security add-generic-password -U -s mcp-homelab -a oc -T /usr/bin/security \
-#     -w "$(op read 'op://pi-cluster/mcp-homelab/api-key')"
-MCP_KEY="$(security find-generic-password -s mcp-homelab -w 2>/dev/null || true)"
+# Homelab MCP role keys for the `ops` diagnostician agent (.opencode/agents/ops.md), which talks to
+# the role servers homelab-{cluster-ops,network-debug,media,household} (opencode.json, machine-local).
+# These are FULL keys (decided 2026-12-02: restart/reconcile/backup tools), so they come from
+# 1Password only (Touch ID, a human present) and only for `oc ops`. Never seed them into the
+# Keychain: unattended agents read it with no human present. Plain `oc` and `oc run` get none.
+#   OC_MCP_VAULT=<vault>  overrides the vault (default pi-cluster; item mcp-<role>, field api-key)
 if [ "${1:-}" = "ops" ]; then
   shift
-  if [ -z "$MCP_KEY" ]; then
-    MCP_KEY="$(op read "${OC_MCP_KEY_REF:-op://pi-cluster/mcp-homelab/api-key}" 2>/dev/null || true)"
-  fi
-  if [ -z "$MCP_KEY" ]; then
-    echo "oc ops: no mcp-homelab key — not in the Keychain (service 'mcp-homelab') nor 1Password." >&2
-    exit 1
-  fi
-  export MCP_HOMELAB_KEY="$MCP_KEY"
-  exec opencode --agent ops "$@"
+  for role in cluster-ops network-debug media household; do
+    var="MCP_$(printf '%s' "$role" | tr 'a-z-' 'A-Z_')_KEY"
+    val="$(op read --no-newline "op://${OC_MCP_VAULT:-pi-cluster}/mcp-$role/api-key" 2>/dev/null || true)"
+    if [ -z "$val" ]; then
+      echo "oc ops: could not read the mcp-$role key from 1Password (locked, or item missing)." >&2
+      exit 1
+    fi
+    export "$var=$val"
+  done
+  unset val
+  # --standalone: a private server that inherits these env vars. The shared background service
+  # (`opencode serve --service`, opencode >= 2) keeps its own env, so without it the keys would
+  # never reach the MCP connections (they 401) and the service never holds full keys.
+  exec opencode --standalone --agent ops "$@"
 fi
-if [ -n "$MCP_KEY" ]; then export MCP_HOMELAB_KEY="$MCP_KEY"; fi
 
 # Interactive TUI (no `run` subcommand) → hand off directly, no timeout.
 if [ "${1:-}" != "run" ]; then
