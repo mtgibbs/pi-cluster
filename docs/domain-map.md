@@ -37,7 +37,7 @@ Deployment manifest in the dir.
 <!-- Regenerate: node scripts/gen-domain-map.mjs clusters/pi-k3s --inject docs/domain-map.md -->
 <!-- Do not hand-edit between these markers; edits are overwritten. -->
 
-_43 services · 74 workloads · 48 Flux Kustomizations · 11 services on a private image. Auto-derived from `clusters/pi-k3s/**`._
+_43 services · 78 workloads · 48 Flux Kustomizations · 11 services on a private image. Auto-derived from `clusters/pi-k3s/**`._
 
 ## Deploy-order DAG (Flux `dependsOn`)
 
@@ -326,10 +326,14 @@ _Images are listed **without tags** on purpose — this map is topology, and the
 
 ### mcp-homelab  ·  Flux: `mcp-homelab` (after: `external-secrets-config`, `ingress`, `cert-manager-config`)
 - **DaemonSet/mcp-debug-agent** — `nicolaka/netshoot`
+- **Deployment/mcp-cluster-ops** — `ghcr.io/mtgibbs/pi-cluster-mcp` 🔒priv
 - **Deployment/mcp-homelab** — `ghcr.io/mtgibbs/pi-cluster-mcp` 🔒priv
-  - creds: `mcp-homelab-readonly`, `mcp-homelab-secrets`  _(→ secrets-map.md)_
+- **Deployment/mcp-household** — `ghcr.io/mtgibbs/pi-cluster-mcp` 🔒priv
+- **Deployment/mcp-media** — `ghcr.io/mtgibbs/pi-cluster-mcp` 🔒priv
+- **Deployment/mcp-network-debug** — `ghcr.io/mtgibbs/pi-cluster-mcp` 🔒priv
+  - creds: `mcp-cluster-ops-readonly`, `mcp-cluster-ops-secrets`, `mcp-homelab-readonly`, `mcp-homelab-secrets`, `mcp-household-readonly`, `mcp-household-secrets`, `mcp-media-readonly`, `mcp-media-secrets`, `mcp-network-debug-readonly`, `mcp-network-debug-secrets`  _(→ secrets-map.md)_
   - ⚠️ private image → needs `ghcr-pull-secret` (reuse `ghcr-read-token`)
-  - ingress: `mcp.lab.mtgibbs.dev`
+  - ingress: `mcp-cluster-ops.lab.mtgibbs.dev`, `mcp-household.lab.mtgibbs.dev`, `mcp-media.lab.mtgibbs.dev`, `mcp-network-debug.lab.mtgibbs.dev`, `mcp.lab.mtgibbs.dev`
 
 ### mealie  ·  Flux: `mealie` (after: `external-secrets-config`, `ingress`, `cert-manager-config`)
 - **Deployment/mealie** — `ghcr.io/mealie-recipes/mealie`

@@ -11,3 +11,9 @@ resources:
   - image-automation.yaml
   - debug-agent-daemonset.yaml
   - debug-agent-role.yaml
+  # Role split step 6 (pi-cluster-mcp docs/design/role-split.md): one server per role, same image,
+  # MCP_ROLES set. Runs alongside the all-roles mcp-homelab Deployment until consumers cut over (step 7).
+  - roles/cluster-ops
+  - roles/network-debug
+  - roles/media
+  - roles/household

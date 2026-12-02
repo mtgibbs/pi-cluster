@@ -1,0 +1,138 @@
+# mcp-media: 18 tools. arr stack, SABnzbd, Bazarr, Jellyfin, Immich. NAS_* (touch_nas_path) left unset: optional, the tool reports it is unconfigured.
+# Same image as the all-roles mcp-homelab Deployment; docs/design/role-split.md in pi-cluster-mcp.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-media
+  namespace: mcp-homelab
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: mcp-media
+  template:
+    metadata:
+      labels:
+        app: mcp-media
+    spec:
+      serviceAccountName: mcp-media
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: mcp
+          image: ghcr.io/mtgibbs/pi-cluster-mcp:0.2.2 # {"$imagepolicy": "flux-system:mcp-homelab"}
+          ports:
+            - containerPort: 3000
+              name: http
+          env:
+            - name: MCP_TRANSPORT
+              value: "http"
+            - name: MCP_PORT
+              value: "3000"
+            # Only this role's tools are exposed; a missing credential of the role stops startup.
+            - name: MCP_ROLES
+              value: "media"
+            - name: MCP_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: mcp-media-secrets
+                  key: api-key
+            - name: MCP_READONLY_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: mcp-media-readonly
+                  key: api-key
+            - name: JELLYFIN_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: mcp-media-secrets
+                  key: jellyfin-api-key
+            - name: IMMICH_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: mcp-media-secrets
+                  key: immich-api-key
+            - name: BAZARR_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: mcp-media-secrets
+                  key: bazarr-api-key
+            - name: SONARR_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: mcp-media-secrets
+                  key: sonarr-api-key
+            - name: RADARR_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: mcp-media-secrets
+                  key: radarr-api-key
+            - name: SABNZBD_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: mcp-media-secrets
+                  key: sabnzbd-api-key
+          resources:
+            requests:
+              cpu: 25m
+              memory: 96Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-media
+  namespace: mcp-homelab
+spec:
+  selector:
+    app: mcp-media
+  ports:
+    - port: 3000
+      targetPort: http
+      name: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mcp-media
+  namespace: mcp-homelab
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - "mcp-media.lab.mtgibbs.dev"
+      secretName: mcp-media-tls
+  rules:
+    - host: "mcp-media.lab.mtgibbs.dev"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: mcp-media
+                port:
+                  number: 3000

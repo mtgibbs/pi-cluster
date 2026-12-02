@@ -1,0 +1,137 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: mcp-network-debug
+  namespace: mcp-homelab
+---
+# Cluster-scoped reads: node names (node validation) and Tailscale Connectors.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: mcp-network-debug
+rules:
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get, list]
+  - apiGroups: ["tailscale.com"]
+    resources: [connectors]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: mcp-network-debug
+subjects:
+  - kind: ServiceAccount
+    name: mcp-network-debug
+    namespace: mcp-homelab
+roleRef:
+  kind: ClusterRole
+  name: mcp-network-debug
+  apiGroup: rbac.authorization.k8s.io
+---
+# Pod reads where the tools look: Pi-hole (status, diagnose_dns logs), the debug agent, Tailscale.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: mcp-network-debug
+  namespace: pihole
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: mcp-network-debug
+  namespace: pihole
+subjects:
+  - kind: ServiceAccount
+    name: mcp-network-debug
+    namespace: mcp-homelab
+roleRef:
+  kind: Role
+  name: mcp-network-debug
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: mcp-network-debug
+  namespace: mcp-homelab
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: mcp-network-debug
+  namespace: mcp-homelab
+subjects:
+  - kind: ServiceAccount
+    name: mcp-network-debug
+    namespace: mcp-homelab
+roleRef:
+  kind: Role
+  name: mcp-network-debug
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: mcp-network-debug
+  namespace: tailscale
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: mcp-network-debug
+  namespace: tailscale
+subjects:
+  - kind: ServiceAccount
+    name: mcp-network-debug
+    namespace: mcp-homelab
+roleRef:
+  kind: Role
+  name: mcp-network-debug
+  apiGroup: rbac.authorization.k8s.io
+---
+# Exec into the debug agent (../../debug-agent-role.yaml): node networking, iptables, conntrack, curl_ingress, test_pod_connectivity.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: mcp-network-debug-exec
+  namespace: mcp-homelab
+subjects:
+  - kind: ServiceAccount
+    name: mcp-network-debug
+    namespace: mcp-homelab
+roleRef:
+  kind: Role
+  name: mcp-homelab-debug-agent-exec
+  apiGroup: rbac.authorization.k8s.io
+---
+# Exec into Pi-hole (../../clusterrole.yaml): test_dns_query, diagnose_dns.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: mcp-network-debug-exec
+  namespace: pihole
+subjects:
+  - kind: ServiceAccount
+    name: mcp-network-debug
+    namespace: mcp-homelab
+roleRef:
+  kind: Role
+  name: mcp-homelab-pihole-exec
+  apiGroup: rbac.authorization.k8s.io
