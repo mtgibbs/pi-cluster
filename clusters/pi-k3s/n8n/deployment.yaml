@@ -32,7 +32,7 @@ spec:
                       - pi5-worker-2
       containers:
         - name: n8n
-          image: n8nio/n8n:2.23.4
+          image: n8nio/n8n:2.50.6
           # MAIN tier: serves the editor UI, registers webhooks, runs the queue/scheduler.
           # No args == default `n8n` (main) process.
           ports:
