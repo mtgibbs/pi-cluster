@@ -294,7 +294,7 @@ history search and there's no need to double-ship the verbose form) to the
 matching path in the container. Works for any project the laptop has memory
 for, not just pi-cluster, because of the path-matching design above.
 
-**Access:** `scripts/harness attach {qwen\|claude\|claude2}` (or `harness run qwen <spec-dir>`
+**Access:** `scripts/harness attach {qwen\|claude\|claude2\|claude3}` (login + runbook: `docs/harness-attach.md`) (or `harness run qwen <spec-dir>`
 to fire a loop and check on it later) — wraps `ssh beelink-ai` + `docker exec -it
 <container> tmux attach -t main`. Zero new exposed ports: reachability is entirely
 inherited from the existing Tailscale SSH access to the box (see tailscale-ops
