@@ -9,6 +9,10 @@ try { const b = $('Build Event').first().json; agent = b.agent || ''; ev = b.eve
 const code = Number(r.statusCode || 0);
 const body = (r.body && typeof r.body === 'object') ? r.body : {};
 const detail = String(typeof r.body === 'string' ? r.body : (body.error || body.detail || body.message || '')).slice(0, 300);
+// Which cap a 429 hit (runner >= 0.5.0 sends body.cap): event_daily | human_daily | (quota/queue_full have none).
+const capWhy = b => b.cap === 'human_daily' ? `human daily cap of ${b.limit} runs reached (runs people start by hand)`
+  : b.cap === 'event_daily' ? `event daily cap of ${b.limit} runs reached (alerts, webhooks, sweeps)`
+  : null;
 const WHY = {
   200: 'this event was already launched earlier; its result goes to the original requester',
   401: 'runner rejected the bearer token (check the agent-runner credential)',
@@ -29,7 +33,7 @@ if (r.error) {
   tags = 'hourglass_flowing_sand'; priority = '2';
 } else {
   title = `${agent}: not started (HTTP ${code || '?'})`;
-  message = (WHY[code] || 'unexpected runner response') + (detail ? `\n${detail}` : '');
+  message = (code === 429 && capWhy(body)) || (WHY[code] || 'unexpected runner response') + (detail ? `\n${detail}` : '');
 }
 message += `\nevent ${ev.id || '?'}`;
 return [{ json: { title, message, tags, priority } }];

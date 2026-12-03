@@ -81,13 +81,16 @@ class Ledger:
             rid = self.by_key.get((agent, event_id))
             return dict(self.runs[rid]) if rid else None
 
-    def count_on_day(self, agent, day):
-        """Accepted runs (not failed launches) for `agent` admitted on UTC date `day` (YYYY-MM-DD).
+    def count_on_day(self, agent, day, trigger="event"):
+        """Accepted runs (not failed launches) for `agent` and `trigger` ("event" | "human") admitted
+        on UTC date `day` (YYYY-MM-DD). Each trigger is counted on its own; a record with no `trigger`
+        (written before the human entry point existed) is an event run.
         Counted at ACCEPT: a queued run counts from the moment it is queued. `accepted` is absent on
         records written before 0.2.0, whose `started` was the accept time."""
         with self.lock:
             return sum(1 for r in self.runs.values()
                        if r.get("agent") == agent and r.get("status") != "launch_failed"
+                       and (r.get("trigger") or "event") == trigger
                        and str(r.get("accepted") or r.get("started") or "").startswith(day))
 
     def unfinished(self):

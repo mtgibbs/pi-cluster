@@ -370,6 +370,39 @@
       }
     },
     {
+      "id": "3217E704-1359-563E-89A6-ED9BF65ABEFB",
+      "name": "From Form?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2370,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "837438A6-6D27-5FA4-BC33-2EB24531B017",
+              "leftValue": "={{ $('Sec Form').isExecuted }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
       "id": "657B2762-AB06-5195-B1D2-82A19C5F83B7",
       "name": "Launch Run",
       "type": "n8n-nodes-base.httpRequest",
@@ -401,6 +434,41 @@
         "httpHeaderAuth": {
           "id": "REPLACE_ON_IMPORT_agent_runner",
           "name": "agent-runner"
+        }
+      }
+    },
+    {
+      "id": "EA313336-20F0-5A30-8055-0F18A574A023",
+      "name": "Launch Run (human)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        220
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "http://agent-runner.agents.svc.cluster.local:8080/runs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ agent: $('Build Event').first().json.agent, event: $('Build Event').first().json.event, callback: $json.callback }) }}",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ON_IMPORT_agent_runner_human",
+          "name": "agent-runner-human"
         }
       }
     },
@@ -527,7 +595,7 @@
         200
       ],
       "parameters": {
-        "jsCode": "// The runner did not start the run (non-202, or unreachable via the HTTP node's error output): ONE agent_runs\n// row so it is visible, then the normal tail (one push). No retry: sec-researcher runs are few, a Flux revision\n// is claimed once, and the weekly sweep re-covers anything a refused run missed.\nconst r = $input.first().json || {};\nlet agent = '', ev = {};\ntry { const b = $('Build Event').first().json; agent = b.agent || ''; ev = b.event || {}; } catch (e) {}\nconst code = Number(r.statusCode || 0);\nconst body = (r.body && typeof r.body === 'object') ? r.body : {};\nconst detail = String(typeof r.body === 'string' ? r.body : (body.error || body.detail || body.message || '')).slice(0, 300);\nconst WHY = {\n  200: 'this event id was already launched earlier (unexpected: event ids are fresh per launch)',\n  401: 'runner rejected the bearer token (check the agent-runner credential)',\n  404: 'runner does not know this agent (is the sec-researcher manifest deployed?)',\n  422: 'runner rejected the manifest, event, or callback URL (a runner older than 0.3.0 rejects the checkout/by_event_type keys)',\n  429: 'daily run cap or cluster quota reached',\n  502: 'runner hit a Kubernetes error launching the Job',\n  503: 'runner is paused (RUNNER_PAUSED=true)',\n};\nlet exit_reason, summary;\nif (r.error) {\n  const e = typeof r.error === 'object' ? (r.error.message || JSON.stringify(r.error)) : String(r.error);\n  exit_reason = 'runner_unreachable';\n  summary = `Not started: could not reach agent-runner: ${String(e).slice(0, 300)}`;\n} else if (code === 429 && body.error === 'queue_full') {\n  exit_reason = 'refused_queue_full';\n  summary = `Not started (HTTP 429): runner queue is full${body.detail ? ` - ${String(body.detail).slice(0, 300)}` : ''}`;\n} else {\n  exit_reason = `refused_${code || 'unknown'}`;\n  summary = `Not started (HTTP ${code || '?'}): ${WHY[code] || 'unexpected runner response'}${detail ? ` - ${detail}` : ''}`;\n}\nreturn [{ json: {\n  run_id: `nolaunch-${String(ev.id || Date.now())}`.slice(0, 128),\n  agent, event_id: ev.id || null, event_type: ev.type || null, subject: ev.subject || null,\n  started: null, finished: new Date().toISOString(), exit_reason, outcome: 'failed',\n  summary: summary.slice(0, 2048), outputs: [],\n} }];\n"
+        "jsCode": "// The runner did not start the run (non-202, or unreachable via the HTTP node's error output): ONE agent_runs\n// row so it is visible, then the normal tail (one push). No retry: sec-researcher runs are few, a Flux revision\n// is claimed once, and the weekly sweep re-covers anything a refused run missed.\nconst r = $input.first().json || {};\nlet agent = '', ev = {};\ntry { const b = $('Build Event').first().json; agent = b.agent || ''; ev = b.event || {}; } catch (e) {}\nconst code = Number(r.statusCode || 0);\nconst body = (r.body && typeof r.body === 'object') ? r.body : {};\nconst detail = String(typeof r.body === 'string' ? r.body : (body.error || body.detail || body.message || '')).slice(0, 300);\n// Which cap a 429 hit (runner >= 0.5.0 sends body.cap): event_daily | human_daily | (quota/queue_full have none).\nconst capWhy = b => b.cap === 'human_daily' ? `human daily cap of ${b.limit} runs reached (runs people start by hand)`\n  : b.cap === 'event_daily' ? `event daily cap of ${b.limit} runs reached (alerts, webhooks, sweeps)`\n  : null;\nconst WHY = {\n  200: 'this event id was already launched earlier (unexpected: event ids are fresh per launch)',\n  401: 'runner rejected the bearer token (check the agent-runner credential)',\n  404: 'runner does not know this agent (is the sec-researcher manifest deployed?)',\n  422: 'runner rejected the manifest, event, or callback URL (a runner older than 0.3.0 rejects the checkout/by_event_type keys)',\n  429: 'daily run cap or cluster quota reached',\n  502: 'runner hit a Kubernetes error launching the Job',\n  503: 'runner is paused (RUNNER_PAUSED=true)',\n};\nlet exit_reason, summary;\nif (r.error) {\n  const e = typeof r.error === 'object' ? (r.error.message || JSON.stringify(r.error)) : String(r.error);\n  exit_reason = 'runner_unreachable';\n  summary = `Not started: could not reach agent-runner: ${String(e).slice(0, 300)}`;\n} else if (code === 429 && body.error === 'queue_full') {\n  exit_reason = 'refused_queue_full';\n  summary = `Not started (HTTP 429): runner queue is full${body.detail ? ` - ${String(body.detail).slice(0, 300)}` : ''}`;\n} else if (code === 429 && body.cap === 'human_daily') {\n  exit_reason = 'refused_human_daily_cap';\n  summary = `Not started (HTTP 429): ${capWhy(body)}`;\n} else if (code === 429 && body.cap === 'event_daily') {\n  exit_reason = 'refused_429';\n  summary = `Not started (HTTP 429): ${capWhy(body)}`;\n} else {\n  exit_reason = `refused_${code || 'unknown'}`;\n  summary = `Not started (HTTP ${code || '?'}): ${WHY[code] || 'unexpected runner response'}${detail ? ` - ${detail}` : ''}`;\n}\nreturn [{ json: {\n  run_id: `nolaunch-${String(ev.id || Date.now())}`.slice(0, 128),\n  agent, event_id: ev.id || null, event_type: ev.type || null, subject: ev.subject || null,\n  started: null, finished: new Date().toISOString(), exit_reason, outcome: 'failed',\n  summary: summary.slice(0, 2048), outputs: [],\n} }];\n"
       }
     },
     {
@@ -1044,6 +1112,24 @@
       "main": [
         [
           {
+            "node": "From Form?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "From Form?": {
+      "main": [
+        [
+          {
+            "node": "Launch Run (human)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Launch Run",
             "type": "main",
             "index": 0
@@ -1052,6 +1138,24 @@
       ]
     },
     "Launch Run": {
+      "main": [
+        [
+          {
+            "node": "Launched?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Refusal Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Launch Run (human)": {
       "main": [
         [
           {

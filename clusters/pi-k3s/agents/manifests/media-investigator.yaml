@@ -97,6 +97,10 @@ prompt: |
 limits:
   timeout: 15m
   runs_per_day: 10
+  # Runs a person starts (the n8n form) — counted apart from runs_per_day, which stays the cap for
+  # event-triggered runs. 50: ~5x the event cap, a full working day of poking at it by hand, and still
+  # bounded by this agent's LiteLLM key budget (a higher count does NOT raise the dollar limit).
+  human_runs_per_day: 50
   max_steps: 30
 resources:
   requests: {cpu: 100m, memory: 256Mi}

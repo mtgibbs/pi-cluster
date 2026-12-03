@@ -55,6 +55,17 @@ spec:
                 secretKeyRef:
                   name: agent-runner
                   key: token
+            # The SECOND bearer, held only by n8n's human-submitted forms (agent-run-manual, the
+            # sec-researcher form). Which bearer authenticated a POST is the ONLY thing that makes a
+            # run "human" (runner.authenticate) — no body field can claim it — and human runs are
+            # counted against `limits.human_runs_per_day`, separately from `runs_per_day`. `optional`:
+            # without the key there is no human entry point and the runner behaves as before.
+            - name: RUNNER_HUMAN_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: agent-runner
+                  key: human-token
+                  optional: true
             - name: RUNNER_NAMESPACE
               value: agents
             - name: RUNNER_MANIFEST_DIR

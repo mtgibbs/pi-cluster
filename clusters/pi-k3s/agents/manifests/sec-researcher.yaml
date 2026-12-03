@@ -177,6 +177,10 @@ prompt: |
 limits:
   timeout: 20m
   runs_per_day: 6
+  # Runs a person starts (the n8n form), counted apart from runs_per_day (Flux revision + weekly sweep).
+  # 50: generous for hand-run reviews; each run is Haiku (the Sonnet model is only for security.sweep),
+  # and spend is still capped by this agent's LiteLLM key budget, not by this count.
+  human_runs_per_day: 50
   max_steps: 30
 resources:
   requests: {cpu: 100m, memory: 256Mi}

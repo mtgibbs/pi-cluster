@@ -6,11 +6,16 @@ enforce the kill switch / daily cap / idempotency, gate concurrency (at most RUN
 Jobs; the rest wait in a bounded FIFO queue), render the Job (CONTRACT.md §4), watch it, read the
 agent's Result from the pod log (§5), and POST it to the caller's callback.
 
+Who started a run ("trigger") is decided HERE, from which bearer authenticated the POST: RUNNER_API_TOKEN
+-> "event" (alerts, webhooks, schedules), RUNNER_HUMAN_API_TOKEN -> "human" (the forms a person submits).
+Nothing in the body can set it. Each trigger has its own daily count: `limits.runs_per_day` for "event",
+`limits.human_runs_per_day` (defaults to runs_per_day) for "human" — so neither can eat the other's budget.
+
 The runner never reads Secrets (it only names the agent's Secret in envFrom) and treats the
 agent's Result purely as data.
 
 Env (CONTRACT.md §3):
-  RUNNER_API_TOKEN (required)  RUNNER_NAMESPACE=agents  RUNNER_MANIFEST_DIR=/etc/agents
+  RUNNER_API_TOKEN (required)  RUNNER_HUMAN_API_TOKEN (optional)  RUNNER_NAMESPACE=agents  RUNNER_MANIFEST_DIR=/etc/agents
   RUNNER_LEDGER_PATH=/data/ledger.jsonl  RUNNER_CALLBACK_PREFIXES  RUNNER_LOCAL_MODELS
   RUNNER_PAUSED  RUNNER_LITELLM_BASE_URL  RUNNER_NODE_HOSTNAMES
   RUNNER_MAX_CONCURRENT=2  RUNNER_MAX_QUEUE=8  RUNNER_MAX_QUEUE_WAIT=45m
@@ -68,6 +73,7 @@ def _csv(v):
 @dataclass
 class Config:
     token: str
+    human_token: str = ""            # optional second bearer; unset/empty = no human entry point
     namespace: str = "agents"
     manifest_dir: str = "/etc/agents"
     ledger_path: str = "/data/ledger.jsonl"
@@ -87,6 +93,7 @@ class Config:
     def from_env(cls, env):
         return cls(
             token=env.get("RUNNER_API_TOKEN", ""),
+            human_token=env.get("RUNNER_HUMAN_API_TOKEN", ""),
             namespace=env.get("RUNNER_NAMESPACE", "agents"),
             manifest_dir=env.get("RUNNER_MANIFEST_DIR", "/etc/agents"),
             ledger_path=env.get("RUNNER_LEDGER_PATH", "/data/ledger.jsonl"),
@@ -178,9 +185,18 @@ class Runner:
         self._watch_lock = threading.Lock()
 
     # ---------------------------------------------------------------- HTTP surface
+    def authenticate(self, header):
+        """The run's trigger class — "event", "human" — or None for a bad/missing bearer. This is the
+        ONLY place a trigger is decided: it comes from which secret the caller held, never from the
+        body. Both comparisons always run (constant time); an unset human token never matches."""
+        given = (header[7:] if isinstance(header, str) and header.startswith("Bearer ") else "").encode()
+        is_event = hmac.compare_digest(given, self.cfg.token.encode())
+        is_human = bool(self.cfg.human_token) and hmac.compare_digest(
+            given, self.cfg.human_token.encode())
+        return "event" if is_event else ("human" if is_human else None)
+
     def authorized(self, header):
-        given = header[7:] if isinstance(header, str) and header.startswith("Bearer ") else ""
-        return hmac.compare_digest(given.encode(), self.cfg.token.encode())
+        return self.authenticate(header) is not None
 
     def handle(self, method, path, headers, body):
         """(status, json-able payload). Pure enough to test without sockets."""
@@ -189,7 +205,8 @@ class Runner:
             return 200, {"status": "ok", "version": VERSION}
         if not (path == "/runs" or path.startswith("/runs/")):
             return 404, {"error": "not found"}
-        if not self.authorized(headers.get("Authorization")):
+        trigger = self.authenticate(headers.get("Authorization"))
+        if trigger is None:
             return 401, {"error": "unauthorized"}
         if method == "POST" and path == "/runs":
             if body is None:
@@ -198,7 +215,7 @@ class Runner:
                 req = json.loads(body or b"")
             except (ValueError, UnicodeDecodeError):
                 return 422, {"error": "body is not JSON"}
-            return self.submit(req)
+            return self.submit(req, trigger)
         if method == "GET" and path.startswith("/runs/"):
             rid = path[len("/runs/"):]
             rec = self.ledger.get(rid) if RUN_ID_RE.match(rid) else None
@@ -245,7 +262,7 @@ class Runner:
         return None, (f"no repository revision to check out: could not read the current Flux artifact "
                       f"of {src} ({why}) and the event names no revision"), transient
 
-    def submit(self, req):
+    def submit(self, req, trigger="event"):
         if not isinstance(req, dict):
             return 422, {"error": "body must be an object"}
         agent, event, callback = req.get("agent"), req.get("event"), req.get("callback")
@@ -280,10 +297,18 @@ class Runner:
                 return 422, {"error": f"invalid manifest: {e}"}
 
             now = self.now()
-            cap = manifest["limits"]["runs_per_day"]
-            if self.ledger.count_on_day(agent, now.strftime("%Y-%m-%d")) >= cap:
-                jlog("rejected", agent=agent, event_id=event["id"], reason="daily_cap", cap=cap)
-                return 429, {"error": f"daily cap of {cap} runs reached"}
+            lim = manifest["limits"]
+            if trigger == "human":
+                cap, cap_kind = lim.get("human_runs_per_day", lim["runs_per_day"]), "human_daily"
+                what = "human daily cap"
+            else:
+                cap, cap_kind = lim["runs_per_day"], "event_daily"
+                what = "daily cap"
+            if self.ledger.count_on_day(agent, now.strftime("%Y-%m-%d"), trigger) >= cap:
+                jlog("rejected", agent=agent, event_id=event["id"], reason="daily_cap",
+                     cap=cap, cap_kind=cap_kind, trigger=trigger)
+                return 429, {"error": f"{what} of {cap} runs reached", "cap": cap_kind,
+                             "trigger": trigger, "limit": cap}
 
             run_id = uuid.uuid4().hex[:16]
             # FIFO: a free slot is only taken directly when nobody is already waiting for one.
@@ -298,7 +323,8 @@ class Runner:
                 self.spool.save(run_id, {"event": event})
                 self.ledger.append(
                     "queue", run_id, agent=agent, event_id=event["id"], event_type=event["type"],
-                    event_subject=event["subject"], callback=callback, accepted=utc_iso(now))
+                    event_subject=event["subject"], callback=callback, accepted=utc_iso(now),
+                    trigger=trigger)
                 self.queue.append(run_id)
                 position = len(self.queue)
                 jlog("queued", run_id=run_id, agent=agent, event_id=event["id"],
@@ -318,7 +344,7 @@ class Runner:
             self.ledger.append(
                 "launch", run_id, agent=agent, event_id=event["id"], event_type=event["type"],
                 event_subject=event["subject"], callback=callback, accepted=utc_iso(now),
-                started=utc_iso(now), timeout_s=timeout_s, job=jobspec.job_name(run_id),
+                trigger=trigger, started=utc_iso(now), timeout_s=timeout_s, job=jobspec.job_name(run_id),
                 allowed_outputs=list(manifest["outputs"]))
             try:
                 self.kube.create_job(job)

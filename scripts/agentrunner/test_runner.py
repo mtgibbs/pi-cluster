@@ -372,6 +372,102 @@ def test_daily_cap_429(env):
     assert submit(env, ev=event("e4"))[0] == 202
 
 
+HUMAN = "h-token-different"
+
+
+def with_human(env, human_cap=5):
+    """Enable the human entry point; give the manifest its own human cap."""
+    env.cfg.human_token = HUMAN
+    d = copy.deepcopy(MANIFEST)
+    d["limits"]["human_runs_per_day"] = human_cap
+    write_manifest(env, d, "media-investigator")
+
+
+def test_human_token_unset_is_a_401(env):
+    # No RUNNER_HUMAN_API_TOKEN: a bearer equal to "" or to any guess is just unauthorized.
+    assert call(env, "POST", "/runs", {}, token="")[0] == 401
+    assert call(env, "POST", "/runs", {}, token=HUMAN)[0] == 401
+
+
+def test_trigger_comes_from_the_bearer_never_the_body(env):
+    with_human(env)
+    ev = event("e-claim")
+    ev["trigger"] = "human"              # a payload claiming to be human
+    ev["data"]["trigger"] = "human"
+    body = {"agent": "media-investigator", "event": ev, "callback": CB + "a", "trigger": "human",
+            "human": True}
+    assert call(env, "POST", "/runs", body)[0] == 202      # event bearer
+    assert env.runner.ledger.runs[next(iter(env.runner.ledger.runs))]["trigger"] == "event"
+    body["event"] = event("e-h")
+    s, b = call(env, "POST", "/runs", body, token=HUMAN)
+    assert s == 202 and env.runner.ledger.get(b["run_id"])["trigger"] == "human"
+
+
+def test_event_cap_unchanged_and_human_counted_separately(env):
+    with_human(env, human_cap=5)
+    for i in range(3):                    # event cap = 3 (MANIFEST)
+        assert submit(env, ev=event(f"ev{i}"))[0] == 202
+    s, b = submit(env, ev=event("ev3"))
+    assert s == 429 and b["cap"] == "event_daily" and b["limit"] == 3
+    assert "daily cap of 3 runs reached" == b["error"]        # event wording is exactly as before
+    # Human runs are not blocked by the exhausted event budget ...
+    for i in range(5):
+        assert call(env, "POST", "/runs", {"agent": "media-investigator", "event": event(f"h{i}"),
+                                           "callback": CB + "a"}, token=HUMAN)[0] == 202
+    s, b = call(env, "POST", "/runs", {"agent": "media-investigator", "event": event("h5"),
+                                       "callback": CB + "a"}, token=HUMAN)
+    assert s == 429 and b["cap"] == "human_daily" and b["limit"] == 5 and b["trigger"] == "human"
+    assert b["error"] == "human daily cap of 5 runs reached"
+
+
+def test_human_runs_do_not_eat_the_event_budget(env):
+    with_human(env, human_cap=5)
+    for i in range(5):
+        assert call(env, "POST", "/runs", {"agent": "media-investigator", "event": event(f"h{i}"),
+                                           "callback": CB + "a"}, token=HUMAN)[0] == 202
+    for i in range(3):
+        assert submit(env, ev=event(f"ev{i}"))[0] == 202
+    assert submit(env, ev=event("ev3"))[0] == 429
+
+
+def test_human_cap_defaults_to_runs_per_day(env):
+    env.cfg.human_token = HUMAN           # manifest has no human_runs_per_day
+    for i in range(3):
+        assert call(env, "POST", "/runs", {"agent": "media-investigator", "event": event(f"h{i}"),
+                                           "callback": CB + "a"}, token=HUMAN)[0] == 202
+    s, b = call(env, "POST", "/runs", {"agent": "media-investigator", "event": event("h3"),
+                                       "callback": CB + "a"}, token=HUMAN)
+    assert s == 429 and b["cap"] == "human_daily" and b["limit"] == 3
+
+
+def test_human_cap_resets_next_utc_day_and_old_rows_count_as_event(env):
+    with_human(env, human_cap=1)
+    h = lambda i: call(env, "POST", "/runs", {"agent": "media-investigator", "event": event(i),
+                                              "callback": CB + "a"}, token=HUMAN)
+    assert h("h0")[0] == 202 and h("h1")[0] == 429
+    env.clock.t = NOW + timedelta(days=1)
+    assert h("h2")[0] == 202
+    # A ledger row from before this feature has no `trigger`: it is an event run.
+    env.runner.ledger.append("queue", "legacy1", agent="media-investigator", event_id="old",
+                             accepted=(NOW + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    assert env.runner.ledger.count_on_day("media-investigator", "2026-11-12", "event") == 1
+    assert env.runner.ledger.count_on_day("media-investigator", "2026-11-12", "human") == 1
+
+
+def test_human_manifest_key_validates():
+    d = copy.deepcopy(MANIFEST)
+    d["limits"]["human_runs_per_day"] = 50
+    assert valid(d) == 900
+    d["limits"]["human_runs_per_day"] = 0
+    with pytest.raises(agentspec.ManifestError, match="human_runs_per_day"):
+        valid(d)
+
+
+def test_human_config_from_env():
+    assert rmod.Config.from_env({"RUNNER_HUMAN_API_TOKEN": "x"}).human_token == "x"
+    assert rmod.Config.from_env({}).human_token == ""
+
+
 def test_paused_503(env):
     env.cfg.paused = True
     assert submit(env)[0] == 503
