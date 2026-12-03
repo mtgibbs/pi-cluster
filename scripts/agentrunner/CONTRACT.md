@@ -41,7 +41,8 @@ prompt: |
   multi-line instructions for the agent
 limits:
   timeout: 15m                      # -> activeDeadlineSeconds
-  runs_per_day: 10
+  runs_per_day: 10                  # cap for EVENT-triggered runs (alerts, webhooks, schedules)
+  human_runs_per_day: 50            # optional: cap for runs a person starts (HUMAN bearer); default = runs_per_day
   max_steps: 30                     # model/tool round trips
 resources: {requests: {cpu: 200m, memory: 256Mi}, limits: {cpu: "1", memory: 512Mi}}   # optional
 ```
@@ -49,7 +50,12 @@ Unknown top-level keys are an error. A manifest that fails validation is never l
 
 ## 3. Runner HTTP API (in-cluster only, port 8080)
 
-All except `/healthz` need `Authorization: Bearer $RUNNER_API_TOKEN`.
+All except `/healthz` need `Authorization: Bearer <token>`. Two tokens are accepted, and **which one authenticated the
+POST is the run's `trigger`** — the only way a run is ever "human". `RUNNER_API_TOKEN` → `event` (alerts, webhooks,
+schedules); `RUNNER_HUMAN_API_TOKEN` (optional; unset = no human entry point) → `human` (the n8n forms a person
+submits, via the separate `agent-runner-human` credential). Nothing in the body can set or claim it. The trigger is
+stored on the ledger record, and each trigger has its own UTC-day count: `limits.runs_per_day` for `event`,
+`limits.human_runs_per_day` (default `runs_per_day`) for `human`. Concurrency and the queue are shared.
 
 - `POST /runs` body `{"agent": "<name>", "event": {…}, "callback": "<url>"}`
   - `callback` must start with one of `RUNNER_CALLBACK_PREFIXES` (comma-separated), else 422.
@@ -58,7 +64,8 @@ All except `/healthz` need `Authorization: Bearer $RUNNER_API_TOKEN`.
     exist (or others are already waiting). Either way the callback below arrives exactly as for a launch.
   - 200 with the existing run if (`event.id`, `agent`) was seen (queued, launched or finished);
     401 bad token; 404 unknown agent; 422 invalid manifest/event/callback; 503 when `RUNNER_PAUSED=true`.
-  - 429 with one of three bodies: `{"error": "daily cap of N runs reached"}`, `{"error": "cluster quota
+  - 429 with one of three bodies: `{"error": "daily cap of N runs reached", "cap": "event_daily", "trigger": "event",
+    "limit": N}` (human: `"human daily cap of N runs reached"`, `"cap": "human_daily"`), `{"error": "cluster quota
     exceeded"}`, or `{"error": "queue_full", "detail": "…"}` (the queue already holds `RUNNER_MAX_QUEUE`).
 - `GET /runs/<run_id>` → the ledger record; `status` is `queued` (with `position`, 1 = next to start),
   `launched`, `launch_failed` or `finished`. `GET /healthz` → 200.
@@ -68,7 +75,7 @@ All except `/healthz` need `Authorization: Bearer $RUNNER_API_TOKEN`.
   `job_failed` | `no_result` | `invalid_result` | `queue_expired` (queued longer than
   `RUNNER_MAX_QUEUE_WAIT`; `result.outcome` is `failed`, no outputs). Retries 3×.
 
-Runner env: `RUNNER_API_TOKEN`, `RUNNER_NAMESPACE` (agents), `RUNNER_MANIFEST_DIR` (/etc/agents),
+Runner env: `RUNNER_API_TOKEN`, `RUNNER_HUMAN_API_TOKEN` (optional), `RUNNER_NAMESPACE` (agents), `RUNNER_MANIFEST_DIR` (/etc/agents),
 `RUNNER_LEDGER_PATH`, `RUNNER_CALLBACK_PREFIXES`, `RUNNER_LOCAL_MODELS` (comma list), `RUNNER_PAUSED`,
 `RUNNER_LITELLM_BASE_URL` (passed to Jobs as `LITELLM_BASE_URL`), `RUNNER_NODE_HOSTNAMES` (comma list for
 required node affinity on `kubernetes.io/hostname`), `RUNNER_MAX_CONCURRENT` (default 2),

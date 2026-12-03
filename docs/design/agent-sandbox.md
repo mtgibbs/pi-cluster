@@ -284,6 +284,13 @@ the agent:
 | Daily, all agents | **$15** | A spike limiter. A daily cap alone would allow $450 a month, so it is not the main control. One bad day (an alert storm) costs at most about 8% of the month. |
 | Daily, per agent | Set in each manifest; they sum to no more than $15 | One noisy agent cannot starve the others |
 
+**Run counts are not spend.** `runs_per_day` (event-triggered) and `human_runs_per_day` (person-started, runner
+0.5.0) are counted separately, but both draw on the same per-agent LiteLLM key and the same $15/day limiter. A
+higher human count raises no dollar limit: a human run that outlasts the agent's daily budget ends as a LiteLLM
+429 `failed`, not a runner `refused` row, and an event storm can still spend the budget a human run needs (the
+counts are separate, the dollars are not). A separate human key would mean the runner picking between Secrets per
+run, widening what it can mount; so the budget is raised, if at all, on the agent's key in LiteLLM.
+
 When a limit is hit, the model gateway refuses the call, the run ends as `failed` with that reason, and Matt is told.
 Agents whose manifest allows `hot-coder` keep working, since local models cost nothing.
 

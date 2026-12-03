@@ -101,6 +101,15 @@ BE = "$('Build Event').first().json"
 launch = copy('Launch Run', [2420, 0])
 launch['parameters']['jsonBody'] = ("={{ JSON.stringify({ agent: %s.agent, event: %s.event, callback: $json.callback }) }}"
                                     % (BE, BE))
+# Human vs event is decided by WHICH runner credential launches the run (runner.authenticate), never by a
+# field. The form path launches with `agent-runner-human`; the Flux webhook and weekly sweep keep
+# `agent-runner`. `$('Sec Form').isExecuted` is n8n's own record of which trigger fired this execution,
+# so a webhook payload cannot select the human launcher.
+launch_h = copy('Launch Run', [2420, 220], 'Launch Run (human)')
+launch_h['parameters']['jsonBody'] = launch['parameters']['jsonBody']
+launch_h['credentials'] = {"httpHeaderAuth": {"id": "REPLACE_ON_IMPORT_agent_runner_human",
+                                              "name": "agent-runner-human"}}
+human_if = if_node('From Form?', "={{ $('Sec Form').isExecuted }}", [2370, 100])
 wait = copy('Wait for Result', [2860, -100])
 wait['parameters']['resumeAmount'] = 80
 launched_if = copy('Launched?', [2640, 0])
@@ -147,7 +156,7 @@ nodes = [
     if_node('Relevant?', "={{ $json.relevant === true }}", [2200, -200]),
     code('Build Event', 'agent-sec-build-event.js', [2200, 0]),
     code('Resume Callback', 'agent-resume-callback.js', [2310, 100]),
-    launch, launched_if, wait, cb_if,
+    human_if, launch, launch_h, launched_if, wait, cb_if,
     code('Parse Result', 'agent-sec-parse-result.js', [3300, -200]),
     code('Timeout Row', 'agent-sec-timeout-row.js', [3300, 0]),
     code('Refusal Row', 'agent-sec-refusal-row.js', [3300, 200]),
@@ -178,8 +187,9 @@ conn = {
     "Claimed?": L("Is Flux?", None), "Is Flux?": L("Compare URL", "Build Event"),
     "Compare URL": L("Compare"), "Compare": L("Path Filter"), "Path Filter": L("Relevant?"),
     "Relevant?": L("Build Event", None),
-    "Build Event": L("Resume Callback"), "Resume Callback": L("Launch Run"),
-    "Launch Run": L("Launched?", "Refusal Row"), "Launched?": L("Wait for Result", "Refusal Row"),
+    "Build Event": L("Resume Callback"), "Resume Callback": L("From Form?"),
+    "From Form?": L("Launch Run (human)", "Launch Run"),
+    "Launch Run": L("Launched?", "Refusal Row"), "Launch Run (human)": L("Launched?", "Refusal Row"), "Launched?": L("Wait for Result", "Refusal Row"),
     "Wait for Result": L("Callback?"), "Callback?": L("Parse Result", "Timeout Row"),
     "Parse Result": L("Insert Ledger"), "Timeout Row": L("Insert Ledger"), "Refusal Row": L("Insert Ledger"),
     "Insert Ledger": L("Plan Items"), "Plan Items": L("Has Plans?"),

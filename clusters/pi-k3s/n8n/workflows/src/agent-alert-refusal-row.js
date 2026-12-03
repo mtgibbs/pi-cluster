@@ -12,12 +12,16 @@ try { const b = $('Build Event').first().json; agent = b.agent || ''; ev = b.eve
 const code = Number(r.statusCode || 0);
 const body = (r.body && typeof r.body === 'object') ? r.body : {};
 const detail = String(typeof r.body === 'string' ? r.body : (body.error || body.detail || body.message || '')).slice(0, 300);
+// Which cap a 429 hit (runner >= 0.5.0 sends body.cap): event_daily | human_daily | (quota/queue_full have none).
+const capWhy = b => b.cap === 'human_daily' ? `human daily cap of ${b.limit} runs reached (runs people start by hand)`
+  : b.cap === 'event_daily' ? `event daily cap of ${b.limit} runs reached (alerts, webhooks, sweeps)`
+  : null;
 const WHY = {
   200: 'this event id was already launched earlier (unexpected: alert event ids are fresh per launch)',
   401: 'runner rejected the bearer token (check the agent-runner credential)',
   404: 'runner does not know this agent (is the ops-investigator manifest deployed?)',
   422: 'runner rejected the manifest, event, or callback URL',
-  429: 'daily run cap or cluster quota reached',
+  429: 'daily run cap or cluster quota reached (a pre-0.5.0 runner does not say which)',
   queue_full: 'runner queue is full (every agent slot busy and the wait queue at its limit) - alert not investigated',
   502: 'runner hit a Kubernetes error launching the Job',
   503: 'runner is paused (RUNNER_PAUSED=true)',
@@ -31,6 +35,12 @@ if (r.error) {
 } else if (code === 429 && body.error === 'queue_full') {
   exit_reason = 'refused_queue_full';
   summary = `Not started (HTTP 429): ${WHY.queue_full}${body.detail ? ` - ${String(body.detail).slice(0, 300)}` : ''}`;
+} else if (code === 429 && body.cap === 'human_daily') {
+  exit_reason = 'refused_human_daily_cap';
+  summary = `Not started (HTTP 429): ${capWhy(body)}`;
+} else if (code === 429 && body.cap === 'event_daily') {
+  exit_reason = 'refused_429';
+  summary = `Not started (HTTP 429): ${capWhy(body)}`;
 } else {
   exit_reason = `refused_${code || 'unknown'}`;
   summary = `Not started (HTTP ${code || '?'}): ${WHY[code] || 'unexpected runner response'}${detail ? ` - ${detail}` : ''}`;

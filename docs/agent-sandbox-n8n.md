@@ -193,6 +193,7 @@ n8n workflows and credentials are **not Flux-managed**. They are created through
 | Name | Type | Value |
 |---|---|---|
 | `agent-runner` | httpHeaderAuth | Name `Authorization`, Value `Bearer <RUNNER_API_TOKEN>` (the same 1Password value the runner's ExternalSecret reads). The API needs `allowedHttpRequestDomains:"all"`. |
+| `agent-runner-human` | httpHeaderAuth | Name `Authorization`, Value `Bearer <human-api-token>` (1Password `agent-runner/human-api-token`, runner env `RUNNER_HUMAN_API_TOKEN`). **Only** the form-launched nodes use it (`agent-run-manual`'s Launch Run, the sec-researcher workflow's `Launch Run (human)`). A run is "human" because it was launched with this bearer — decided in the runner, never from the request body — and it is counted against `limits.human_runs_per_day`, apart from `runs_per_day`. Do not attach it to a webhook/alert/schedule path. Note n8n holds both tokens, so this separates *accounting* paths, not a compromised n8n. |
 | `intake-db` | postgres | **exists**: the JSON keeps its current id `5bzmWi2TWDCyypLQ` |
 | `ntfy-family` | httpBasicAuth | **exists**: the JSON keeps its current id `Gw4eOIEmkybwuctT` |
 | `agent-result-token` | httpHeaderAuth | *fallback only*: needs the runner to send a callback auth header (see above) |
@@ -231,7 +232,13 @@ Negative:
 3. **Runner 503:** set `RUNNER_PAUSED=true`. Expect a push "not started (HTTP 503) / runner is paused", no
    Wait, and no ledger row.
 4. **Runner 429:** temporarily set the manifest's `runs_per_day` to the number already used today. Expect
-   "not started (HTTP 429) / daily run cap…".
+   "not started (HTTP 429) / daily run cap…". For a form (human) run set `human_runs_per_day` instead; the
+   push/row should read "human daily cap of N runs reached" (`exit_reason refused_human_daily_cap` in the sec
+   workflow's ledger row), while an alert/webhook run hitting `runs_per_day` says "event daily cap of N …"
+   (`refused_429`). Exhausting one must not refuse the other.
+4b. **Human token isolation:** `curl` the runner from inside the cluster with `RUNNER_API_TOKEN` and a body that
+   claims `"trigger":"human"` — `GET /runs/<id>` must show `trigger: event`. Remove the human credential from
+   n8n → the form push says HTTP 401 and event runs are unaffected.
 5. **Runner unreachable:** scale the runner to 0. Expect "not started / Could not reach agent-runner:
    ECONNREFUSED…" through the error output.
 6. **Callback never arrives:** in a *copy* of the workflow, set the Wait limit to 2 min, then launch and scale

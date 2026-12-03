@@ -356,6 +356,41 @@ const decide = (pi, pages) => one('agent-sec-decide.js', pages, { 'Plan Items': 
   assert.strictEqual(w.nodes.filter(x => /scheduleTrigger|cron/i.test(x.type)).length, 1);
   // Summarize is the only fan-in of the filing branch, and it fans out to the ledger and the push
   assert.deepStrictEqual(w.connections.Summarize.main[0].map(t => t.node).sort(), ['Push', 'Record Filings']);
+  // human vs event: the form path launches with the human runner credential, every other trigger with the
+  // event one. The router reads n8n's own "which trigger fired" flag, not anything the payload carries.
+  assert.strictEqual(byName['Launch Run'].credentials.httpHeaderAuth.name, 'agent-runner');
+  assert.strictEqual(byName['Launch Run (human)'].credentials.httpHeaderAuth.name, 'agent-runner-human');
+  assert.strictEqual(byName['From Form?'].parameters.conditions.conditions[0].leftValue, "={{ $('Sec Form').isExecuted }}");
+  assert.deepStrictEqual(w.connections['Resume Callback'].main[0].map(t => t.node), ['From Form?']);
+  assert.deepStrictEqual(w.connections['From Form?'].main.map(b => b.map(t => t.node)), [['Launch Run (human)'], ['Launch Run']]);
+  for (const l of ['Launch Run', 'Launch Run (human)'])
+    assert.deepStrictEqual(w.connections[l].main.map(b => b.map(t => t.node)), [['Launched?'], ['Refusal Row']], l);
+  assert.strictEqual(byName['Launch Run (human)'].parameters.jsonBody, byName['Launch Run'].parameters.jsonBody);
+  // no node other than those two holds a runner credential, and the human one is on exactly one node
+  const runners = w.nodes.filter(x => x.credentials && x.credentials.httpHeaderAuth && /^agent-runner/.test(x.credentials.httpHeaderAuth.name)).map(x => x.name).sort();
+  assert.deepStrictEqual(runners, ['Launch Run', 'Launch Run (human)']);
   ok('workflow json');
+}
+
+// ---------------------------------------------------------------- refusal rows name the cap that was hit
+{
+  const BE = { 'Build Event': { agent: 'sec-researcher', event: { id: 'e1', type: 'security.manual', subject: 's' } } };
+  const row = (r) => one('agent-sec-refusal-row.js', r, BE);
+  let r = row({ statusCode: 429, body: { error: 'human daily cap of 50 runs reached', cap: 'human_daily', trigger: 'human', limit: 50 } });
+  assert.strictEqual(r.exit_reason, 'refused_human_daily_cap');
+  assert.match(r.summary, /human daily cap of 50 runs/);
+  r = row({ statusCode: 429, body: { error: 'daily cap of 6 runs reached', cap: 'event_daily', trigger: 'event', limit: 6 } });
+  assert.strictEqual(r.exit_reason, 'refused_429');                      // event cap keeps its existing kind
+  assert.match(r.summary, /event daily cap of 6 runs/);
+  r = row({ statusCode: 429, body: { error: 'cluster quota exceeded' } });
+  assert.strictEqual(r.exit_reason, 'refused_429'); assert.match(r.summary, /cluster quota/);
+  r = row({ statusCode: 429, body: { error: 'queue_full', detail: 'x' } });
+  assert.strictEqual(r.exit_reason, 'refused_queue_full');
+  // the alert workflow's row (event-only path) and the manual form's push use the same wording
+  const ar = one('agent-alert-refusal-row.js', { statusCode: 429, body: { cap: 'event_daily', limit: 12 } }, BE);
+  assert.strictEqual(ar.exit_reason, 'refused_429'); assert.match(ar.summary, /event daily cap of 12/);
+  const push = one('agent-launch-status.js', { statusCode: 429, body: { cap: 'human_daily', limit: 50 } }, BE);
+  assert.match(push.message, /human daily cap of 50/);
+  ok('refusal rows name the cap');
 }
 console.log(`ALL PASS (${n} groups)`);

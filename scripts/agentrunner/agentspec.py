@@ -30,6 +30,7 @@ TOP_KEYS = {"kind", "name", "purpose", "image", "data_class", "model", "secret",
 REQUIRED = {"kind", "name", "purpose", "image", "data_class", "model", "secret", "outputs",
             "prompt", "limits"}
 LIMIT_KEYS = {"timeout", "runs_per_day", "max_steps"}
+OPTIONAL_LIMIT_KEYS = {"human_runs_per_day"}   # cap for runs a person starts (runner HUMAN token); default runs_per_day
 MCP_KEYS = {"name", "url", "header", "key_env", "tools"}
 RESOURCE_KEYS = {"cpu", "memory", "ephemeral-storage"}
 MAX_MANIFEST_BYTES = 256 * 1024
@@ -159,8 +160,8 @@ def validate_manifest(doc, file_stem, local_models):
         if not isinstance(lim, dict):
             errs.append("limits must be a mapping")
         else:
-            if set(lim) - LIMIT_KEYS:
-                errs.append(f"unknown limits keys: {sorted(set(lim) - LIMIT_KEYS)}")
+            if set(lim) - LIMIT_KEYS - OPTIONAL_LIMIT_KEYS:
+                errs.append(f"unknown limits keys: {sorted(set(lim) - LIMIT_KEYS - OPTIONAL_LIMIT_KEYS)}")
             if LIMIT_KEYS - set(lim):
                 errs.append(f"missing limits keys: {sorted(LIMIT_KEYS - set(lim))}")
             if "timeout" in lim:
@@ -168,7 +169,7 @@ def validate_manifest(doc, file_stem, local_models):
                     parse_duration(lim["timeout"])
                 except ValueError as e:
                     errs.append(f"limits.{e}")
-            for k in ("runs_per_day", "max_steps"):
+            for k in ("runs_per_day", "max_steps", "human_runs_per_day"):
                 if k in lim and not _pos_int(lim[k]):
                     errs.append(f"limits.{k} must be a positive integer")
 
