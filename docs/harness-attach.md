@@ -18,7 +18,7 @@ interactive Claude session, so the attach flow never touches them.
 | `claude2` | coding-harness-claude-2 | 2g / 1 cpu | `/srv/coding-harness-claude-2-data` |
 | `claude3` | coding-harness-claude-3 | 2g / 1 cpu | `/srv/coding-harness-claude-3-data` |
 | `codex` | coding-harness-codex | 2g / 1 cpu | `/srv/coding-harness-codex-data` |
-| `qwen` | coding-harness-qwen | 4g / 2 cpu | `/srv/coding-harness-qwen-data` |
+| `qwen` (alias `opencode`) | coding-harness-qwen | 4g / 2 cpu | `/srv/coding-harness-qwen-data` |
 
 ## What was broken (found 2026-12-02, read-only)
 
@@ -62,3 +62,23 @@ Beelink: 30 GiB, about 19 GiB available with the model loaded. Claude instances 
 work at about 1 GiB. All five containers at their caps (4+2+2+2+4 GiB) fit beside the LLM backends in
 family mode; in work mode (one ~85 GB model) remember the 2026-07-14 OOM lesson and don't run all three
 Claude instances heavily at once. Pi-side headless fleet: pi5-worker-2, 2 Jobs max, 2 CPU / 2 Gi each.
+
+## The opencode instance (`harness attach opencode`)
+
+`opencode` is an alias for `qwen` (coding-harness-qwen): opencode against LiteLLM `hot-coder`.
+
+| | laptop `oc` | remote container |
+|---|---|---|
+| version | v2.4.3 | 1.18.23 pinned (1.19.6 in beelink-ansible#58; the laptop is on a newer major, not bumped to match) |
+| provider | `beelink` via `https://ai.lab.mtgibbs.dev/v1`, key from Keychain/1Password through `oc` | same provider via `http://litellm:4000/v1`, key `HARNESS_LITELLM_KEY` from env |
+| models | `hot-coder`, `qwen3-coder-30b` | both (30b alias added in beelink-ansible#58) |
+| tools | skill/task/todowrite off | same |
+| MCP | role servers via the repo's config | six role/kiwix/local-llm servers, read-only keys, from env |
+| agents | `ops` (project `.opencode/agents/ops.md`) | present: the container's pi-cluster clone carries it |
+| permissions | edit/bash `ask` (global) | `allow` (PR-gated unattended loops) |
+
+Skipped on purpose: `instructions` pointing at `/Users/mtgibbs/.config/opencode/memory/*` (Mac paths, personal
+memory); the Keychain-first `oc` launcher; the laptop's `@opencode-ai/plugin` node_modules; `~/.local/share/opencode`
+(session DB and any `auth.json`, never copied). Secret-bearing entries in the laptop config: only
+`provider.beelink.options.apiKey`, an env reference to `OPENCODE_QWEN_KEY`; the remote already gets the same
+`opencode-coder` role key as `HARNESS_LITELLM_KEY`, so nothing new to supply.

@@ -10,6 +10,7 @@
 #
 #   harness attach qwen              # pop in and drive it live
 #   harness attach claude
+#   harness attach opencode          # alias for qwen: the opencode (hot-coder) instance
 #   harness attach claude2           # second, independent Claude Code instance
 #                                     # — own $HOME/repo-mirror, same shared
 #                                     # creds. Lets two windows work in parallel.
@@ -45,7 +46,7 @@ usage() { echo "usage: harness {attach|login|run|status|sync-ctx|prompt|push-mem
 
 container_for() {
   case "$1" in
-    qwen)    echo "coding-harness-qwen" ;;
+    qwen|opencode|oc) echo "coding-harness-qwen" ;;
     claude)  echo "coding-harness-claude" ;;
     claude2) echo "coding-harness-claude-2" ;;
     claude3) echo "coding-harness-claude-3" ;;
