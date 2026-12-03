@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # harness — attach to / fire commands into the persistent coding-agent
 # containers on the Beelink (coding-harness-qwen, coding-harness-claude,
-# coding-harness-claude-2, coding-harness-codex).
+# coding-harness-claude-2, coding-harness-claude-3, coding-harness-codex).
 #
 # All containers run a detached tmux session named "main" with zero exposed
 # ports — the only way in is `ssh beelink-ai` (already-established alias, see
@@ -10,9 +10,15 @@
 #
 #   harness attach qwen              # pop in and drive it live
 #   harness attach claude
+#   harness attach opencode          # alias for qwen: the opencode (hot-coder) instance
 #   harness attach claude2           # second, independent Claude Code instance
 #                                     # — own $HOME/repo-mirror, same shared
 #                                     # creds. Lets two windows work in parallel.
+#   harness attach claude3           # third Claude Code instance (2026-12-02),
+#                                     # same shape as claude2 — own home, clone, login.
+#   harness login claude3            # (re)authenticate Claude Code in that instance:
+#                                     # prints a URL, you paste the code back. No secret
+#                                     # ever passes through chat or the laptop.
 #   harness attach codex             # OpenAI Codex CLI — separate subscription,
 #                                     # so it adds capacity rather than sharing
 #                                     # the Max pool the laptop session spends.
@@ -36,15 +42,16 @@ CLAUDE_HOME_DIR="/srv/coding-harness-claude-data/home"
 CODEX_HOME_DIR="/srv/coding-harness-codex-data/home"
 MEMORY_REPO_LAPTOP="$HOME/.claude/projects"
 MEMORY_REPO_CONTAINER="/home/agent/.claude/projects"
-usage() { echo "usage: harness {attach|run|status|sync-ctx|prompt|push-memory|pull-memory} [qwen|claude|claude2|codex] [args...]" >&2; exit 1; }
+usage() { echo "usage: harness {attach|login|run|status|sync-ctx|prompt|push-memory|pull-memory} [qwen|claude|claude2|claude3|codex] [args...]" >&2; exit 1; }
 
 container_for() {
   case "$1" in
-    qwen)    echo "coding-harness-qwen" ;;
+    qwen|opencode|oc) echo "coding-harness-qwen" ;;
     claude)  echo "coding-harness-claude" ;;
     claude2) echo "coding-harness-claude-2" ;;
+    claude3) echo "coding-harness-claude-3" ;;
     codex)   echo "coding-harness-codex" ;;
-    *) echo "harness: unknown target '$1' (expected qwen, claude, claude2, or codex)" >&2; exit 1 ;;
+    *) echo "harness: unknown target '$1' (expected qwen, claude, claude2, claude3, or codex)" >&2; exit 1 ;;
   esac
 }
 
@@ -77,6 +84,19 @@ case "$cmd" in
     c="$(container_for "$target")"
     exec ssh -t "$HOST" "docker exec -it $c tmux attach -t main"
     ;;
+  login)
+    # Claude Code's OAuth tokens expire and the in-container refresh only works while the
+    # daemon runs; after a long idle (or a container recreate) every claude* instance needs
+    # this once. Interactive on purpose — the code is pasted into the container's own TTY, so
+    # the credential lands in that instance's $HOME volume and nowhere else.
+    target="${1:?usage: harness login claude|claude2|claude3|codex}"
+    c="$(container_for "$target")"
+    case "$target" in
+      codex) exec ssh -t "$HOST" "docker exec -it $c codex login --device-auth" ;;
+      qwen)  echo "harness: qwen has no login (it talks to LiteLLM with a key)" >&2; exit 1 ;;
+      *)     exec ssh -t "$HOST" "docker exec -it $c claude auth login --claudeai" ;;
+    esac
+    ;;
   run)
     repo="$(harness_repo_flag "$@")"
     if [ -n "$repo" ]; then
@@ -98,7 +118,7 @@ case "$cmd" in
     # ssh + tmux send-keys, and papers over qwen vs. the rest having different
     # arg counts (the general-workstation containers take an extra repo-name in
     # position 2, since they aren't locked to a single clone the way qwen is).
-    if [ "$target" = "claude" ] || [ "$target" = "claude2" ] || [ "$target" = "codex" ]; then
+    if [ "$target" = "claude" ] || [ "$target" = "claude2" ] || [ "$target" = "claude3" ] || [ "$target" = "codex" ]; then
       task_cmd="/usr/local/bin/run-task.sh $spec pi-cluster $branch $base_branch"
       if [ -n "$repo" ]; then
         task_cmd="$task_cmd --repo $repo"
@@ -156,7 +176,7 @@ case "$cmd" in
     # /opt/ai-stack/.env for ${VAR} interpolation. sudo required: .env is
     # 0600 root:root (same reason every other subcommand needs it).
     echo "── health ────────────────────────────────────────────────"
-    ssh "$HOST" "cd /opt/ai-stack && sudo docker compose ps coding-harness-qwen coding-harness-claude coding-harness-claude-2 coding-harness-codex"
+    ssh "$HOST" "cd /opt/ai-stack && sudo docker compose ps coding-harness-qwen coding-harness-claude coding-harness-claude-2 coding-harness-claude-3 coding-harness-codex"
     echo
     # Activity: what each agent is DOING right now. Prefers the ralph heartbeat
     # (harness:scripts/ralph-status.sh) when a loop is running — structured task/attempt/
@@ -169,7 +189,7 @@ jval() { printf '%s' "$1" | sed -n 's/.*"'"$2"'":"\([^"]*\)".*/\1/p'; }
 jnum() { printf '%s' "$1" | sed -n 's/.*"'"$2"'":\([0-9][0-9]*\).*/\1/p'; }
 printf '%-24s %-8s %-7s %s\n' AGENT STATE IDLE 'ACTIVITY'
 printf '%-24s %-8s %-7s %s\n' ----- ----- ---- --------
-for c in coding-harness-qwen coding-harness-claude coding-harness-claude-2 coding-harness-codex; do
+for c in coding-harness-qwen coding-harness-claude coding-harness-claude-2 coding-harness-claude-3 coding-harness-codex; do
   up=$(docker inspect -f '{{.State.Running}}' "$c" 2>/dev/null)
   [ "$up" = true ] || { printf '%-24s %-8s\n' "$c" DOWN; continue; }
   pane=$(docker exec "$c" tmux list-panes -t main -F '#{pane_current_command}|#{window_activity}' 2>/dev/null | head -1)
