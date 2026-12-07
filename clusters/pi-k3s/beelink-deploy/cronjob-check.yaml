@@ -1,0 +1,137 @@
+# Phase 0: every 5 minutes, `git ls-remote --tags` for deploy/*; a no-op unless a NEW tag exists. A new tag is verified
+# (SSH signature, allowed_signers, ancestry, not-moved) and then `ansible-playbook --check --diff`d. Nothing is ever applied.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: beelink-deploy-check
+  namespace: beelink-deploy
+spec:
+  # SHIPS SUSPENDED: the 1Password items, the signer key and the Beelink host key do not exist yet. Enabling
+  # is a deliberate PR (flip this) AFTER the manual steps in clusters/pi-k3s/beelink-deploy/README.md.
+  suspend: true
+  schedule: "*/5 * * * *"
+  timeZone: America/Chicago
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 120
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 1500
+      template:
+        metadata:
+          labels:
+            app: beelink-deploy
+        spec:
+          restartPolicy: Never
+          serviceAccountName: beelink-deploy
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          # Pi 5s only: ansible-core + the play's templating is not a 1 GB Pi 3 workload.
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: kubernetes.io/hostname
+                        operator: In
+                        values:
+                          - pi5-worker-1
+                          - pi5-worker-2
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: runner
+              image: ghcr.io/mtgibbs/beelink-deploy-runner:0.1.0
+              imagePullPolicy: IfNotPresent
+              command: ["/usr/local/bin/deploy-runner.sh"]
+              env:
+                # Hard-coded. Phase 0 has no apply path in the script either; two independent locks.
+                - name: DEPLOY_MODE
+                  value: check
+                - name: RUN_KIND
+                  value: tags
+                - name: HOME
+                  value: /work
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                limits:
+                  cpu: "1"
+                  memory: 768Mi
+              volumeMounts:
+                - name: policy
+                  mountPath: /policy
+                  readOnly: true
+                - name: control
+                  mountPath: /control
+                  readOnly: true
+                - name: secret-vars
+                  mountPath: /secrets/vars
+                  readOnly: true
+                - name: secret-vars-agent
+                  mountPath: /secrets/vars-agent
+                  readOnly: true
+                - name: secret-creds
+                  mountPath: /secrets/creds
+                  readOnly: true
+                - name: state
+                  mountPath: /state
+                - name: work
+                  mountPath: /work
+                - name: vars
+                  mountPath: /vars
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: policy
+              configMap:
+                name: beelink-deploy-policy
+            - name: control
+              configMap:
+                name: beelink-deploy-control
+            # Secrets as FILES (0400), never env, never argv. Every source is `optional` so the pod still
+            # starts while the 1Password items are missing and the runner can say so on ntfy instead of the
+            # Job sitting in ContainerCreating. Layout: vars/<ansible_var>, vars-agent/<ansible_var>,
+            # creds/{ssh_key,github_token,ntfy_password}.
+            - name: secret-vars
+              secret:
+                secretName: beelink-deploy-vars
+                optional: true
+                defaultMode: 0400
+            - name: secret-vars-agent
+              secret:
+                secretName: beelink-deploy-vars-agent
+                optional: true
+                defaultMode: 0400
+            - name: secret-creds
+              secret:
+                secretName: beelink-deploy-creds
+                optional: true
+                defaultMode: 0400
+            - name: state
+              persistentVolumeClaim:
+                claimName: beelink-deploy-state
+            - name: work
+              emptyDir:
+                sizeLimit: 1Gi
+            # key material and the extra-vars JSON live here: RAM, gone with the pod
+            - name: vars
+              emptyDir:
+                medium: Memory
+                sizeLimit: 16Mi
+            - name: tmp
+              emptyDir:
+                sizeLimit: 128Mi

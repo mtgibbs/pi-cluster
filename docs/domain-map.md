@@ -37,7 +37,7 @@ Deployment manifest in the dir.
 <!-- Regenerate: node scripts/gen-domain-map.mjs clusters/pi-k3s --inject docs/domain-map.md -->
 <!-- Do not hand-edit between these markers; edits are overwritten. -->
 
-_43 services · 78 workloads · 48 Flux Kustomizations · 11 services on a private image. Auto-derived from `clusters/pi-k3s/**`._
+_44 services · 80 workloads · 49 Flux Kustomizations · 12 services on a private image. Auto-derived from `clusters/pi-k3s/**`._
 
 ## Deploy-order DAG (Flux `dependsOn`)
 
@@ -61,6 +61,8 @@ graph LR
   kzp0jgv --> kwoyrdm
   k9ewesc["uptime-kuma"]
   k9ewesc --> kwoyrdm
+  kcyckdb["beelink-deploy"]
+  k1unc8vb --> kcyckdb
   kwdw79["calendar"]
   k1unc8vb --> kwdw79
   k1b1zvd7["cert-manager"]
@@ -216,6 +218,12 @@ _Images are listed **without tags** on purpose — this map is topology, and the
   - creds: `immich-db-password`, `matrix-db-password`, `mealie-db-password`, `n8n-db-password`, `romm-db-password`, `unifi-credentials`  _(→ secrets-map.md)_
   - storage: `restore-canary`
   - calls: → `immich`, → `matrix`, → `mealie`, → `n8n`, → `romm`
+
+### beelink-deploy  ·  Flux: `beelink-deploy` (after: `external-secrets-config`)
+- **CronJob/beelink-deploy-check** — `ghcr.io/mtgibbs/beelink-deploy-runner` 🔒priv
+- **CronJob/beelink-deploy-drift** — `ghcr.io/mtgibbs/beelink-deploy-runner` 🔒priv
+  - storage: `beelink-deploy-state`
+  - ⚠️ private image → needs `ghcr-pull-secret` (reuse `ghcr-read-token`)
 
 ### calendar  ·  Flux: `calendar` (after: `external-secrets-config`)
 - **Deployment/calendar** — `nginx`

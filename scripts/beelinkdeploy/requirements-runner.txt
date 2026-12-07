@@ -1,0 +1,2 @@
+# Python deps of the runner image. ansible-core pin = beelink-ansible requirements-ci.txt (2.22 needs Python >= 3.13).
+ansible-core==2.22.1

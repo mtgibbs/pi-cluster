@@ -1,0 +1,16 @@
+# CLASS  PATH-REGEX(no spaces, ERE)  TAGS(comma list, or - for none)      (design §5.1 classes, §5.2 tag map)
+# First matching rule wins per changed file. Class of a deploy = the MAX of its files (A < B < C < D < X);
+# tags = the union. A file matching no rule is UNMAPPABLE => class D, and a class-D check runs the union of
+# every tag named below (the runner never runs an untagged play, §5.2).
+# Path-based approximation for phase 0: the semantic per-compose-service classifier (§5.1) needs the
+# phase-prereq template split in beelink-ansible; until then any edit to playbooks/50-ai-stack.yml is D.
+# Class X is listed FIRST so a guardrail edit can never be out-voted by a friendlier rule.
+X ^(\.github/|deploy/|scripts/|requirements|renovate\.json$|\.review-hub\.yml$) -
+A ^(docs/|specs/|bake/|tests/|README\.md$|\.gitignore$) -
+B ^files/coding-harness-(qwen|codex)/ harness-images
+C ^files/coding-harness-claude/ harness-images
+B ^files/aimode aimode
+B ^files/(dewey|ops)-pipeline\.py$ pipelines
+D ^files/litellm litellm
+D ^playbooks/50-ai-stack\.yml$ -
+D ^(group_vars/|inventory\.yml$|ansible\.cfg$|playbooks/) -

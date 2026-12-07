@@ -1,0 +1,2 @@
+# Optional: the commit currently deployed on the Beelink (40-hex), used as the diff base until the runner has
+# a checked sha of its own. Empty/comment-only => first tag diffs against nothing => class D (unmappable).

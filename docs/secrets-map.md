@@ -66,6 +66,7 @@ curated tables below, or `grep -r "remoteRef" clusters/`. To walk it as an agent
 | **LiteLLM virtual key** | `local-llm-mcp/litellm-key`, `mealie/litellm-key`, `review-hub/litellm-key`, `new-horizons/litellm-key` | Deliberate: per-consumer **cost attribution**, independent **rotation/revocation**, and **model scoping**. This is what virtual keys are for — not a violation of "reuse." |
 | **App DB / app secrets** | `n8n/*`, `matrix/*`, `immich/*`, `mealie/db-password`, `grafana/password`, `pihole/password` | Genuinely private to that app. |
 | **Service accounts / API tokens for that app** | `mtgibbs-spotify/*`, `opensubtitles/*`, `newshosting/*`, `protonvpn-credentials/*` | Third-party creds owned by one service. |
+| **Beelink deploy runner** (`beelink-deploy` ns, phase 0) | `beelink-deploy-ssh/private-key` (**Tier 2**, root-equivalent on the Beelink, never `homelab-agent`), `beelink-deploy-github/token` (fine-grained, `beelink-ansible` Contents:read only) | Minted on purpose: the SSH key is a new revocable identity; the GitHub token is scoped read-only because `github-mirror-token`'s scope is unverified and a deployer that can write defeats the design. **Reused, not minted:** `ntfy/family-password` (alerts), `synology_backup/private key` (QNAP key the play asserts), and the 28 `deploy-ai-stack.sh` vars at their existing items (5 from `homelab-agent`, 23 from `pi-cluster`). Mounted as files only. Detail: `clusters/pi-k3s/beelink-deploy/README.md`. |
 
 ## Handling tiers (who/what may touch a cred)
 
@@ -96,12 +97,21 @@ curated tables below, or `grep -r "remoteRef" clusters/`. To walk it as an agent
 
 ## Connectivity graph (auto-derived from `clusters/**`)
 
-_86 ExternalSecrets · 63 1Password items · 86 consumer edges · 20 shared identities. Skeleton is regenerated; the un-derivable consumers come from `docs/secrets-overlay.yaml`._
+_89 ExternalSecrets · 81 1Password items · 92 consumer edges · 28 shared identities. Skeleton is regenerated; the un-derivable consumers come from `docs/secrets-overlay.yaml`._
 
 ### Reuse lens — shared identities and their fan-out
 
 ```mermaid
 graph LR
+  n1kotqp1(["🔑 ai-controlpanel"])
+  nmkon8k["beelink-deploy-vars<br/>(beelink-deploy)"]
+  n1kotqp1 --> nmkon8k
+  nt8drys["homepage-ai-controlpanel<br/>(homepage)"]
+  n1kotqp1 --> nt8drys
+  nfv1hq8(["🔑 cloudflare"])
+  nfv1hq8 --> nmkon8k
+  n1r7tfcz["cloudflare-api-token<br/>(cert-manager)"]
+  nfv1hq8 --> n1r7tfcz
   n14ulz31(["🔑 fabro"])
   nr8be8h["fabro-server-env<br/>(fabro)"]
   n14ulz31 --> nr8be8h
@@ -121,6 +131,7 @@ graph LR
   nada4m5["ghcr-pull-secret<br/>(private-exit-node)"]
   n1uid43c --> nada4m5
   n8i3u24(["🔑 harness-coordinator"])
+  n8i3u24 --> nmkon8k
   nq5a56a["harness-worker-build-codex<br/>(harness-fleet)"]
   n8i3u24 --> nq5a56a
   ngvl95k["harness-worker-build-converge<br/>(harness-fleet)"]
@@ -144,11 +155,24 @@ graph LR
   n1ofxib0 --> n5hax0d
   n1jrvgeg["immich-secret<br/>(immich)"]
   n1ofxib0 --> n1jrvgeg
+  n1gptomm(["🔑 kiwix-mcp"])
+  n1gptomm --> nmkon8k
+  n1lxvqt3["kiwix-mcp-secrets<br/>(kiwix-mcp)"]
+  n1gptomm --> n1lxvqt3
+  n1i56kz5(["🔑 local-llm-mcp"])
+  n11zg80s["beelink-deploy-vars-agent<br/>(beelink-deploy)"]
+  n1i56kz5 --> n11zg80s
+  n1lrdo71["local-llm-mcp-secrets<br/>(local-llm-mcp)"]
+  n1i56kz5 --> n1lrdo71
   n1q5n4i0(["🔑 matrix"])
   nl4z3ja["matrix-db-password<br/>(backup-jobs)"]
   n1q5n4i0 --> nl4z3ja
   n1pub2h4["matrix-secret<br/>(matrix)"]
   n1q5n4i0 --> n1pub2h4
+  ngra4wa(["🔑 mcp-cluster-ops-readonly"])
+  ngra4wa --> n11zg80s
+  n9dmvf5["mcp-cluster-ops-readonly<br/>(mcp-homelab)"]
+  ngra4wa --> n9dmvf5
   nsg65ys(["🔑 mcp-homelab"])
   nsujb4j["homepage-servarr<br/>(homepage)"]
   nsg65ys --> nsujb4j
@@ -169,6 +193,18 @@ graph LR
   nxmumnv --> n1ky4zo3
   n3t8m4i["mcp-homelab-readonly<br/>(mcp-homelab)"]
   nxmumnv --> n3t8m4i
+  n17jv5my(["🔑 mcp-household-readonly"])
+  n17jv5my --> n11zg80s
+  n9jkwup["mcp-household-readonly<br/>(mcp-homelab)"]
+  n17jv5my --> n9jkwup
+  nqumlet(["🔑 mcp-media-readonly"])
+  nqumlet --> n11zg80s
+  n1igok8c["mcp-media-readonly<br/>(mcp-homelab)"]
+  nqumlet --> n1igok8c
+  n3ag6ad(["🔑 mcp-network-debug-readonly"])
+  n3ag6ad --> n11zg80s
+  nf3ppb0["mcp-network-debug-readonly<br/>(mcp-homelab)"]
+  n3ag6ad --> nf3ppb0
   n1q7i1nq(["🔑 mealie"])
   nlf4zo["mealie-db-password<br/>(backup-jobs)"]
   n1q7i1nq --> nlf4zo
@@ -191,6 +227,8 @@ graph LR
   n15c4kkr["new-horizons-secrets<br/>(new-horizons)"]
   nmyw6do --> n15c4kkr
   n11ze3z4(["🔑 ntfy"])
+  n1o9206l["beelink-deploy-creds<br/>(beelink-deploy)"]
+  n11ze3z4 --> n1o9206l
   nojsaoj["vector-ntfy<br/>(log-aggregation)"]
   n11ze3z4 --> nojsaoj
   n1uq0z0w["model-watch-secret<br/>(model-watch)"]
@@ -222,6 +260,7 @@ graph LR
   nl58ty6(["🔑 synology_backup"])
   nwkg7g7["backup-ssh-key<br/>(backup-jobs)"]
   nl58ty6 --> nwkg7g7
+  nl58ty6 --> nmkon8k
   n1qkhz78["backup-ssh-key<br/>(media)"]
   nl58ty6 --> n1qkhz78
   n1naqehf(["🔑 tailscale"])
@@ -238,6 +277,16 @@ graph LR
 
 ### 1Password items — source of truth (shared = reuse before mint)
 
+- **agent-bus-codex** → 1 ExternalSecret(s):
+    - `beelink-deploy/beelink-deploy-vars`
+- **agent-bus-harness-claude** → 1 ExternalSecret(s):
+    - `beelink-deploy/beelink-deploy-vars`
+- **agent-bus-harness-claude-2** → 1 ExternalSecret(s):
+    - `beelink-deploy/beelink-deploy-vars`
+- **agent-bus-pulse** → 1 ExternalSecret(s):
+    - `beelink-deploy/beelink-deploy-vars`
+- **agent-bus-qwen** → 1 ExternalSecret(s):
+    - `beelink-deploy/beelink-deploy-vars`
 - **agent-media-investigator** → 1 ExternalSecret(s):
     - `agents/agent-media-investigator`
 - **agent-ops-investigator** → 1 ExternalSecret(s):
@@ -246,16 +295,28 @@ graph LR
     - `agents/agent-runner`
 - **agent-sec-researcher** → 1 ExternalSecret(s):
     - `agents/agent-sec-researcher`
-- **ai-controlpanel** → 1 ExternalSecret(s):
+- **ai-controlpanel** → 2 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
+    - `beelink-deploy/beelink-deploy-vars`
     - `homepage/homepage-ai-controlpanel`
 - **alertmanager** → 1 ExternalSecret(s):
     - `monitoring/alertmanager-discord`
+- **anthropic-api** → 1 ExternalSecret(s):
+    - `beelink-deploy/beelink-deploy-vars`
+- **beelink-deploy-github** → 1 ExternalSecret(s):
+    - `beelink-deploy/beelink-deploy-creds`
+- **beelink-deploy-ssh** → 1 ExternalSecret(s):
+    - `beelink-deploy/beelink-deploy-creds`
 - **calibre-web-smtp** → 1 ExternalSecret(s):
     - `media/calibre-web-smtp`
-- **cloudflare** → 1 ExternalSecret(s):
+- **cloudflare** → 2 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
+    - `beelink-deploy/beelink-deploy-vars`
     - `cert-manager/cloudflare-api-token`
 - **cloudflare-tunnel** → 1 ExternalSecret(s):
     - `cloudflare-tunnel/cloudflare-tunnel`
+- **coding-harness-github-pat** → 1 ExternalSecret(s):
+    - `beelink-deploy/beelink-deploy-vars`
+- **dewey** → 1 ExternalSecret(s):
+    - `beelink-deploy/beelink-deploy-vars`
 - **discord-alerts** → 1 ExternalSecret(s):
     - `flux-system/discord-webhook`
 - **fabro** → 3 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
@@ -264,6 +325,8 @@ graph LR
     - `fabro/factory-intake-env`
 - **factory-intake** → 1 ExternalSecret(s):
     - `fabro/factory-intake-env`
+- **gemini-api** → 1 ExternalSecret(s):
+    - `beelink-deploy/beelink-deploy-vars`
 - **ghcr-read-token** `safe` → 5 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
     - `flux-system/ghcr-pull-secret`
     - `harness-fleet/ghcr-pull-secret`
@@ -274,7 +337,8 @@ graph LR
     - `backup-jobs/github-mirror-token`
 - **grafana** → 1 ExternalSecret(s):
     - `monitoring/grafana-secret`
-- **harness-coordinator** → 3 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
+- **harness-coordinator** → 4 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
+    - `beelink-deploy/beelink-deploy-vars`
     - `harness-fleet/harness-worker-build-codex`
     - `harness-fleet/harness-worker-build-converge`
     - `harness/harness-coordinator`
@@ -297,9 +361,19 @@ graph LR
     - `homepage/homepage-jellyfin`
 - **kelos** → 1 ExternalSecret(s):
     - `kelos-system/kelos-console-token`
-- **kiwix-mcp** → 1 ExternalSecret(s):
+- **kiwix-mcp** → 2 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
+    - `beelink-deploy/beelink-deploy-vars`
     - `kiwix-mcp/kiwix-mcp-secrets`
-- **local-llm-mcp** → 1 ExternalSecret(s):
+- **litellm-master-key** → 1 ExternalSecret(s):
+    - `beelink-deploy/beelink-deploy-vars`
+- **litellm-postgres** → 1 ExternalSecret(s):
+    - `beelink-deploy/beelink-deploy-vars`
+- **litellm-postgres-backup-ro** → 1 ExternalSecret(s):
+    - `beelink-deploy/beelink-deploy-vars`
+- **litellm-spend-exporter** → 1 ExternalSecret(s):
+    - `beelink-deploy/beelink-deploy-vars`
+- **local-llm-mcp** → 2 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
+    - `beelink-deploy/beelink-deploy-vars-agent`
     - `local-llm-mcp/local-llm-mcp-secrets`
 - **log-drain** → 1 ExternalSecret(s):
     - `log-aggregation/vector-heroku-drain`
@@ -308,7 +382,8 @@ graph LR
     - `matrix/matrix-secret`
 - **mcp-cluster-ops** → 1 ExternalSecret(s):
     - `mcp-homelab/mcp-cluster-ops-secrets`
-- **mcp-cluster-ops-readonly** → 1 ExternalSecret(s):
+- **mcp-cluster-ops-readonly** → 2 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
+    - `beelink-deploy/beelink-deploy-vars-agent`
     - `mcp-homelab/mcp-cluster-ops-readonly`
 - **mcp-homelab** `cluster-acting` → 5 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
     - `homepage/homepage-servarr`
@@ -323,15 +398,18 @@ graph LR
     - `mcp-homelab/mcp-homelab-readonly`
 - **mcp-household** → 1 ExternalSecret(s):
     - `mcp-homelab/mcp-household-secrets`
-- **mcp-household-readonly** → 1 ExternalSecret(s):
+- **mcp-household-readonly** → 2 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
+    - `beelink-deploy/beelink-deploy-vars-agent`
     - `mcp-homelab/mcp-household-readonly`
 - **mcp-media** → 1 ExternalSecret(s):
     - `mcp-homelab/mcp-media-secrets`
-- **mcp-media-readonly** → 1 ExternalSecret(s):
+- **mcp-media-readonly** → 2 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
+    - `beelink-deploy/beelink-deploy-vars-agent`
     - `mcp-homelab/mcp-media-readonly`
 - **mcp-network-debug** → 1 ExternalSecret(s):
     - `mcp-homelab/mcp-network-debug-secrets`
-- **mcp-network-debug-readonly** → 1 ExternalSecret(s):
+- **mcp-network-debug-readonly** → 2 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
+    - `beelink-deploy/beelink-deploy-vars-agent`
     - `mcp-homelab/mcp-network-debug-readonly`
 - **mealie** → 3 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
     - `backup-jobs/mealie-db-password`
@@ -360,12 +438,19 @@ graph LR
     - `new-horizons/new-horizons-secrets`
 - **newshosting** → 1 ExternalSecret(s):
     - `media/newshosting-credentials`
-- **ntfy** → 3 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
+- **ntfy** → 4 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
+    - `beelink-deploy/beelink-deploy-creds`
     - `log-aggregation/vector-ntfy`
     - `model-watch/model-watch-secret`
     - `ntfy/ntfy-secret`
+- **opencode-coder** → 1 ExternalSecret(s):
+    - `beelink-deploy/beelink-deploy-vars`
 - **opensubtitles** → 1 ExternalSecret(s):
     - `media/opensubtitles-credentials`
+- **openwebui** → 1 ExternalSecret(s):
+    - `beelink-deploy/beelink-deploy-vars`
+- **ops-pipeline** → 1 ExternalSecret(s):
+    - `beelink-deploy/beelink-deploy-vars`
 - **pihole** → 5 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
     - `homepage/homepage-pihole`
     - `homepage/homepage-pihole-secondary`
@@ -393,8 +478,9 @@ graph LR
 - **sonarr.lab.mtgibbs.dev** → 2 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
     - `homepage/homepage-servarr`
     - `media/servarr-api-keys`
-- **synology_backup** `crown-jewel` → 2 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
+- **synology_backup** `crown-jewel` → 3 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
     - `backup-jobs/backup-ssh-key`
+    - `beelink-deploy/beelink-deploy-vars`
     - `media/backup-ssh-key`
 - **tailscale** → 2 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
     - `homepage/homepage-tailscale`
@@ -451,6 +537,18 @@ graph LR
 - **`backup-jobs/unifi-credentials`** ← `unifi`
   produces Secret `unifi-credentials` in `backup-jobs`
     → `backup-jobs/unifi-backup` (CronJob, env)
+- **`beelink-deploy/beelink-deploy-creds`** ← `beelink-deploy-github`, `beelink-deploy-ssh`, `ntfy`
+  produces Secret `beelink-deploy-creds` in `beelink-deploy`
+    → `beelink-deploy/beelink-deploy-check` (CronJob, volume)
+    → `beelink-deploy/beelink-deploy-drift` (CronJob, volume)
+- **`beelink-deploy/beelink-deploy-vars`** ← `agent-bus-codex`, `agent-bus-harness-claude`, `agent-bus-harness-claude-2`, `agent-bus-pulse`, `agent-bus-qwen`, `ai-controlpanel`, `anthropic-api`, `cloudflare`, `coding-harness-github-pat`, `dewey`, `gemini-api`, `harness-coordinator`, `kiwix-mcp`, `litellm-master-key`, `litellm-postgres`, `litellm-postgres-backup-ro`, `litellm-spend-exporter`, `opencode-coder`, `openwebui`, `ops-pipeline`, `synology_backup`
+  produces Secret `beelink-deploy-vars` in `beelink-deploy`
+    → `beelink-deploy/beelink-deploy-check` (CronJob, volume)
+    → `beelink-deploy/beelink-deploy-drift` (CronJob, volume)
+- **`beelink-deploy/beelink-deploy-vars-agent`** ← `local-llm-mcp`, `mcp-cluster-ops-readonly`, `mcp-household-readonly`, `mcp-media-readonly`, `mcp-network-debug-readonly`
+  produces Secret `beelink-deploy-vars-agent` in `beelink-deploy`
+    → `beelink-deploy/beelink-deploy-check` (CronJob, volume)
+    → `beelink-deploy/beelink-deploy-drift` (CronJob, volume)
 - **`cert-manager/cloudflare-api-token`** ← `cloudflare`
   produces Secret `cloudflare-api-token` in `cert-manager`
     → _cert-manager ClusterIssuer (DNS01 apiTokenSecretRef)_ (curated: not a pod-spec ref)

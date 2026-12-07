@@ -1,0 +1,14 @@
+# The Beelink deploy runner (design: mtgibbs/beelink-ansible docs/design/deploy-runner.md §4, §4.6).
+# PHASE 0: verify a signed deploy/* tag, then `ansible-playbook --check --diff` only. No apply path exists.
+# Pod Security `restricted` enforced, like `agents`: the runner pod is written to it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: beelink-deploy
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest

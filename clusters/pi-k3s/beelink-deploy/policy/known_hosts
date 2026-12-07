@@ -1,0 +1,4 @@
+# TODO(Matt): pin the Beelink's SSH host key (no key is guessed; with none, the runner never connects —
+# `host_key_checking = True` in beelink-ansible and StrictHostKeyChecking=yes here). From the laptop,
+# on the LAN, verify the fingerprint on the box itself, then:
+#   ssh-keyscan -t ed25519 192.168.1.70      # paste the one line, `192.168.1.70 ssh-ed25519 AAAA...`

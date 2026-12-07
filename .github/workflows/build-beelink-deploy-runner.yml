@@ -1,0 +1,59 @@
+name: build-beelink-deploy-runner
+
+# Tests the Beelink deploy runner on every PR that touches it, and builds + pushes the image to GHCR on main.
+# Version comes from scripts/beelinkdeploy/VERSION (bump to release); the tag in
+# clusters/pi-k3s/beelink-deploy/cronjob-*.yaml is a reviewed PR, deliberately NOT image-automated: this image
+# holds the SSH key to the inference box's root, so what runs it should change only by a human-reviewed bump.
+# The image contains no secrets and no PII, so the package may be public (cluster pulls anon):
+#   gh api -X PATCH /user/packages/container/beelink-deploy-runner -f visibility=public
+on:
+  pull_request:
+    paths:
+      - 'scripts/beelinkdeploy/**'
+      - 'clusters/pi-k3s/beelink-deploy/**'
+      - '.github/workflows/build-beelink-deploy-runner.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/beelinkdeploy/**'
+      - 'clusters/pi-k3s/beelink-deploy/policy/**'
+      - '.github/workflows/build-beelink-deploy-runner.yml'
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: shellcheck -x scripts/beelinkdeploy/*.sh
+      - name: vars contract (ExternalSecrets vs policy/required_vars)
+        run: bash scripts/beelinkdeploy/check-vars-contract.sh
+      - name: signed-tag verification + no-apply tests (throwaway repos, stubbed ansible)
+        run: bash scripts/beelinkdeploy/test_runner.sh
+
+  build:
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: ver
+        run: echo "v=$(cat scripts/beelinkdeploy/VERSION)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: scripts/beelinkdeploy/Dockerfile
+          platforms: linux/arm64,linux/amd64
+          push: true
+          tags: ghcr.io/mtgibbs/beelink-deploy-runner:${{ steps.ver.outputs.v }}

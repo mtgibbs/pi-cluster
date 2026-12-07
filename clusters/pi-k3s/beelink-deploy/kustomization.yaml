@@ -1,0 +1,34 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: beelink-deploy
+resources:
+  - namespace.yaml
+  - serviceaccount.yaml
+  - networkpolicies.yaml
+  - pvc.yaml
+  - pause-configmap.yaml
+  - external-secret-vars.yaml
+  - external-secret-vars-agent.yaml
+  - external-secret-creds.yaml
+  - cronjob-check.yaml
+  - cronjob-drift.yaml
+# Policy lives HERE (pi-cluster, Flux-reviewed) and never in the repo being deployed: a PR to
+# beelink-ansible must not be able to change who may deploy or what class a path is (design §2.3).
+# One file per key so each is reviewable and unit-testable on its own (scripts/beelinkdeploy/test_runner.sh).
+configMapGenerator:
+  - name: beelink-deploy-policy
+    options:
+      disableNameSuffixHash: true
+    files:
+      - policy/allowed_signers
+      - policy/known_hosts
+      - policy/classes
+      - policy/window
+      - policy/repo_url
+      - policy/tag_pattern
+      - policy/ntfy_topic
+      - policy/ntfy_url
+      - policy/beelink_host
+      - policy/beelink_user
+      - policy/baseline_sha
+      - policy/required_vars

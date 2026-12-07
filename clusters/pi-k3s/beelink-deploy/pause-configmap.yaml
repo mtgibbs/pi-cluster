@@ -1,0 +1,15 @@
+# Kill switch (design §8). `ssa: IfNotPresent` => Flux creates it once and never reverts a hand edit, so
+# a pause (or the un-pause) done with one `kubectl patch` is not undone by the next reconcile:
+#   kubectl -n beelink-deploy patch cm beelink-deploy-control --type merge -p '{"data":{"DEPLOY_PAUSED":"true"}}'
+# Mounted as a file (no API access needed). Ships PAUSED. In phase 0 "paused" stops the runner before it
+# does anything at all — no ls-remote, no SSH, no --check — because there is nothing to apply that a
+# narrower pause could withhold. (Design §8 has paused still run --check; revisit when apply exists.)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: beelink-deploy-control
+  namespace: beelink-deploy
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+data:
+  DEPLOY_PAUSED: "true"
