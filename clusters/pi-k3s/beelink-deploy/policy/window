@@ -1,0 +1,3 @@
+# Maintenance window for class C/D applies (design open-question 5, proposed): HH:MM-HH:MM in the zone below.
+# Phase 0 never applies; this is only reported as `in_window` in the audit record.
+02:00-05:00 America/Chicago

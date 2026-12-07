@@ -1,0 +1,72 @@
+# Default deny, then allow by name — same idiom as agents/networkpolicies.yaml (read its header for the
+# kube-router rules: CIDR/pod selectors only, no FQDN; matched AFTER DNAT, so name backend pods and ports).
+# No ingress rule exists: the runner is never a server.
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: beelink-deploy
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: beelink-deploy-egress
+  namespace: beelink-deploy
+spec:
+  podSelector:
+    matchLabels:
+      app: beelink-deploy
+  policyTypes:
+    - Egress
+  egress:
+    # DNS (github.com). Both protocols: truncated answers retry over TCP.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # GitHub, read-only clone + ls-remote over HTTPS. kube-router has no FQDN rules, so "GitHub" is
+    # "443 to anywhere that is not private" — the accepted limit from design §4.4. What bounds the
+    # damage is what the pod HOLDS (a Contents:read token for one repo), not this rule. RFC1918 is
+    # excluded so this cannot double as a path to any LAN host on 443 (the Beelink's Caddy included).
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
+    # ntfy, in-cluster Service (:80 -> pod :80).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ntfy
+          podSelector:
+            matchLabels:
+              app: ntfy
+      ports:
+        - protocol: TCP
+          port: 80
+    # The Beelink, SSH only. Nothing else on that host (not even its 443) is reachable from here.
+    - to:
+        - ipBlock:
+            cidr: 192.168.1.70/32
+      ports:
+        - protocol: TCP
+          port: 22

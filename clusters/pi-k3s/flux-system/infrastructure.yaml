@@ -995,3 +995,25 @@ spec:
     name: flux-system
   wait: true
   timeout: 5m
+---
+# 44. beelink-deploy - the Beelink AI-stack deploy runner, PHASE 0 (design: mtgibbs/beelink-ansible
+# docs/design/deploy-runner.md §4, §4.6). Verifies a signed `deploy/*` tag and runs `ansible-playbook --check
+# --diff` against 192.168.1.70; NO apply path exists. Ships SUSPENDED + DEPLOY_PAUSED: it needs 1Password items
+# (beelink-deploy-ssh, beelink-deploy-github), Matt's signing public key and the Beelink host key before it does
+# anything (clusters/pi-k3s/beelink-deploy/README.md). Own namespace, no RBAC; does not touch `agents`.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: beelink-deploy
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: external-secrets-config
+  interval: 10m
+  path: ./clusters/pi-k3s/beelink-deploy
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  wait: true
+  timeout: 5m

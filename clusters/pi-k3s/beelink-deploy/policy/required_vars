@@ -1,0 +1,31 @@
+# Every ansible var the runner needs before it may connect (one per line). Mirrors
+# external-secret-vars*.yaml; scripts/beelinkdeploy/check-vars-contract.sh keeps them in step.
+cloudflare_api_token
+litellm_master_key
+owui_litellm_key
+litellm_db_password
+dewey_litellm_key
+dewey_pipelines_key
+dewey_webui_secret_key
+kiwix_mcp_key
+ops_litellm_key
+ops_pipelines_key
+litellm_backup_ro_password
+spend_exporter_key
+ai_controlpanel_token
+harness_litellm_key
+harness_github_pat
+anthropic_api_key
+gemini_api_key
+harness_report_token
+matrix_token_qwen
+matrix_token_harness_claude
+matrix_token_harness_claude_2
+matrix_token_codex
+matrix_token_pulse
+QNAP_BACKUP_SSH_KEY
+mcp_cluster_ops_ro_key
+mcp_network_debug_ro_key
+mcp_media_ro_key
+mcp_household_ro_key
+local_llm_mcp_key

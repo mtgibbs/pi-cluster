@@ -1,0 +1,19 @@
+# state.json — what the runner has verified/checked, and every deploy/* tag it has seen (tag -> object,
+# commit), which is how a MOVED tag is caught (design §4.6.6). Phase 0 keeps it here because the runner
+# has no SSH-write path to the Beelink (--check cannot write /var/lib/ai-stack-deploy) and no RBAC for a
+# ConfigMap. Losing it only resets the moved-tag memory; the signature check does not depend on it.
+# `prune: disabled`, like ntfy-data: deleting this manifest must not delete the memory.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: beelink-deploy-state
+  namespace: beelink-deploy
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 100Mi

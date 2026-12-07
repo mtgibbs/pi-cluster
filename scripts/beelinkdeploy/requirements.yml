@@ -1,0 +1,12 @@
+---
+# MIRROR of beelink-ansible requirements.yml (branch ci/baseline-checks, not yet on its main as of 2026-12-07).
+# The runner has no Galaxy egress (NetworkPolicy), so the collections are baked into the image. If the tagged
+# repo's requirements.yml ever differs from this one, bump here + VERSION + rebuild; the runner treats
+# requirements.yml as class X (laptop deploy) anyway, so the mismatch cannot slip through unnoticed.
+collections:
+  - name: community.docker
+    version: 5.4.1
+  - name: community.general
+    version: 14.1.0
+  - name: ansible.posix
+    version: 2.2.2
