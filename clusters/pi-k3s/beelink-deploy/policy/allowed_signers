@@ -1,10 +1,3 @@
-# TODO(Matt): paste YOUR SSH *signing* PUBLIC key here, one line, then land it as a normal pi-cluster PR.
-# Nothing is guessed: while this file has no key line, the runner refuses EVERY tag
-# ("no signers configured") — the safe failure.
-#
-# Format (ssh-keygen allowed_signers; the namespaces option is REQUIRED, it pins the key to git tags):
-#   matt namespaces="git" ssh-ed25519 AAAA...your-public-key...
-#
-# Get the line:   echo "matt namespaces=\"git\" $(cat ~/.ssh/<signing-key>.pub)"
-# Never paste a private key. Keep this key OFF the Beelink and OFF the harness containers: whoever
-# holds it can cause an apply (design §4.6.2). Changing who may deploy = a Flux-reviewed PR to this file.
+# Deploy-tag signers (ssh-keygen allowed_signers). Key lives in 1Password (Private vault, item "deploy-tag-signing (beelink)"), used via the 1Password SSH agent.
+# Keep it OFF the Beelink and OFF the harness containers (design 4.6.2). Changing who may deploy = a Flux-reviewed PR to this file.
+matt namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM/xc1YcOurzVHVkjs1Lg27bITbsfm3lporTa95I2y9/
