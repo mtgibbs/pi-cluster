@@ -26,6 +26,8 @@ spec:
         spec:
           restartPolicy: Never
           serviceAccountName: beelink-deploy
+          imagePullSecrets:
+            - name: ghcr-pull-secret
           automountServiceAccountToken: false
           enableServiceLinks: false
           # Pi 5s only: ansible-core + the play's templating is not a 1 GB Pi 3 workload.

@@ -10,6 +10,7 @@ resources:
   - external-secret-vars.yaml
   - external-secret-vars-agent.yaml
   - external-secret-creds.yaml
+  - external-secret-ghcr.yaml
   - cronjob-check.yaml
   - cronjob-drift.yaml
 # Policy lives HERE (pi-cluster, Flux-reviewed) and never in the repo being deployed: a PR to

@@ -222,6 +222,7 @@ _Images are listed **without tags** on purpose — this map is topology, and the
 ### beelink-deploy  ·  Flux: `beelink-deploy` (after: `external-secrets-config`)
 - **CronJob/beelink-deploy-check** — `ghcr.io/mtgibbs/beelink-deploy-runner` 🔒priv
 - **CronJob/beelink-deploy-drift** — `ghcr.io/mtgibbs/beelink-deploy-runner` 🔒priv
+  - creds: `ghcr-pull-secret`  _(→ secrets-map.md)_
   - storage: `beelink-deploy-state`
   - ⚠️ private image → needs `ghcr-pull-secret` (reuse `ghcr-read-token`)
 

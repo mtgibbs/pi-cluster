@@ -38,7 +38,7 @@ otherwise; its one `ansible-playbook` call carries `--check`; `scripts/beelinkde
    public key in `authorized_keys` with `from="<Pi 5 node IPs>"`, no-pty/forwarding options).
 4. **`policy/known_hosts`:** pin the Beelink host key (`ssh-keyscan -t ed25519 192.168.1.70`, verify on the box).
 5. Optional `policy/baseline_sha`: the commit currently deployed (else the first tag is class D).
-6. Make the GHCR package `beelink-deploy-runner` public (or add `ghcr-pull-secret`).
+6. Nothing to do for GHCR: the image stays private and is pulled with the cluster-wide `ghcr-pull-secret` (`ghcr-read-token`).
 7. PR: set `suspend: false` on both CronJobs. Then un-pause:
    `kubectl -n beelink-deploy patch cm beelink-deploy-control --type merge -p '{"data":{"DEPLOY_PAUSED":"false"}}'`
 8. Deploy = `git tag -s deploy/YYYYMMDD-N <sha-on-main> && git push origin deploy/YYYYMMDD-N` (needs
