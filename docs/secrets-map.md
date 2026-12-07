@@ -97,7 +97,7 @@ curated tables below, or `grep -r "remoteRef" clusters/`. To walk it as an agent
 
 ## Connectivity graph (auto-derived from `clusters/**`)
 
-_89 ExternalSecrets · 81 1Password items · 92 consumer edges · 28 shared identities. Skeleton is regenerated; the un-derivable consumers come from `docs/secrets-overlay.yaml`._
+_90 ExternalSecrets · 81 1Password items · 94 consumer edges · 28 shared identities. Skeleton is regenerated; the un-derivable consumers come from `docs/secrets-overlay.yaml`._
 
 ### Reuse lens — shared identities and their fan-out
 
@@ -120,6 +120,8 @@ graph LR
   n1b02850["factory-intake-env<br/>(fabro)"]
   n14ulz31 --> n1b02850
   n1uid43c(["🔑 ghcr-read-token"])
+  n5qxjnc["ghcr-pull-secret<br/>(beelink-deploy)"]
+  n1uid43c --> n5qxjnc
   n1dgsmvl["ghcr-pull-secret<br/>(flux-system)"]
   n1uid43c --> n1dgsmvl
   ngm0cfn["ghcr-pull-secret<br/>(harness-fleet)"]
@@ -327,7 +329,8 @@ graph LR
     - `fabro/factory-intake-env`
 - **gemini-api** → 1 ExternalSecret(s):
     - `beelink-deploy/beelink-deploy-vars`
-- **ghcr-read-token** `safe` → 5 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
+- **ghcr-read-token** `safe` → 6 ExternalSecret(s):  ⟵ **SHARED — reuse, do not mint a parallel one**
+    - `beelink-deploy/ghcr-pull-secret`
     - `flux-system/ghcr-pull-secret`
     - `harness-fleet/ghcr-pull-secret`
     - `harness/ghcr-pull-secret`
@@ -549,6 +552,10 @@ graph LR
   produces Secret `beelink-deploy-vars-agent` in `beelink-deploy`
     → `beelink-deploy/beelink-deploy-check` (CronJob, volume)
     → `beelink-deploy/beelink-deploy-drift` (CronJob, volume)
+- **`beelink-deploy/ghcr-pull-secret`** ← `ghcr-read-token`
+  produces Secret `ghcr-pull-secret` in `beelink-deploy`
+    → `beelink-deploy/beelink-deploy-check` (CronJob, imagePull)
+    → `beelink-deploy/beelink-deploy-drift` (CronJob, imagePull)
 - **`cert-manager/cloudflare-api-token`** ← `cloudflare`
   produces Secret `cloudflare-api-token` in `cert-manager`
     → _cert-manager ClusterIssuer (DNS01 apiTokenSecretRef)_ (curated: not a pod-spec ref)
