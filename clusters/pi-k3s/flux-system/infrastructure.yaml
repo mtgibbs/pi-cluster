@@ -1015,5 +1015,22 @@ spec:
   sourceRef:
     kind: GitRepository
     name: flux-system
-  wait: true
+  # NOT `wait: true`: the state PVC is local-path (WaitForFirstConsumer) and its only consumers are the
+  # two CronJobs, which ship suspended, so it stays Pending and a whole-kustomization wait times out
+  # forever (it did, for 44h, 2026-12-07..09). Gate on the three ExternalSecrets instead - they are
+  # the part that can actually be unhealthy. Revisit once the runner is un-suspended.
+  wait: false
+  healthChecks:
+    - apiVersion: external-secrets.io/v1
+      kind: ExternalSecret
+      name: beelink-deploy-creds
+      namespace: beelink-deploy
+    - apiVersion: external-secrets.io/v1
+      kind: ExternalSecret
+      name: beelink-deploy-vars
+      namespace: beelink-deploy
+    - apiVersion: external-secrets.io/v1
+      kind: ExternalSecret
+      name: beelink-deploy-vars-agent
+      namespace: beelink-deploy
   timeout: 5m
