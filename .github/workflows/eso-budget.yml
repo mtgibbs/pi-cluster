@@ -9,6 +9,8 @@ on:
     paths:
       - 'clusters/**'
       - 'scripts/check-eso-budget.py'
+      - 'scripts/check-prometheus-rules.sh'
+      - 'scripts/prometheus-tests/**'
       - '.github/workflows/eso-budget.yml'
   push:
     branches: [main]
@@ -25,3 +27,5 @@ jobs:
         run: python3 -m pip install --quiet pyyaml
       - name: steady-state 1Password reads per day
         run: python3 scripts/check-eso-budget.py clusters
+      - name: ESO alert rules fire on real label shapes (promtool, positive and negative controls)
+        run: bash scripts/check-prometheus-rules.sh
