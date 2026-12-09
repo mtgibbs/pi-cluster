@@ -6,9 +6,12 @@ metadata:
   name: beelink-deploy-check
   namespace: beelink-deploy
 spec:
-  # SHIPS SUSPENDED: the 1Password items, the signer key and the Beelink host key do not exist yet. Enabling
-  # is a deliberate PR (flip this) AFTER the manual steps in clusters/pi-k3s/beelink-deploy/README.md.
-  suspend: true
+  # ENABLED (phase 0, look-only): the 1Password items, the deploy-tag signer key, the Beelink host key and the
+  # deploy user now exist. Not suspended in git, so Flux does not fight a hand edit either way; the real
+  # off switch is DEPLOY_PAUSED in beelink-deploy-control (ssa: IfNotPresent), which ships "true":
+  # this runs and exits at once until Matt patches it to "false" (README step 7). Do NOT kill-switch
+  # with `kubectl patch cronjob ... suspend`: Flux reverts it to this file on the next reconcile.
+  suspend: false
   schedule: "*/5 * * * *"
   timeZone: America/Chicago
   concurrencyPolicy: Forbid
