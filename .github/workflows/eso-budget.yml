@@ -1,0 +1,27 @@
+name: eso-budget
+
+# ExternalSecret read budget against the shared 1Password account pool (1000 requests per 24h for
+# the whole account: ESO, laptop, agents). The 1h refresh pattern exhausted it on 2026-09-01 and
+# 2026-12-08. Fails when ESO's steady-state reads/day exceed the budget in scripts/check-eso-budget.py.
+# Fix: refreshPolicy: OnChange for static secrets, or a longer refreshInterval.
+on:
+  pull_request:
+    paths:
+      - 'clusters/**'
+      - 'scripts/check-eso-budget.py'
+      - '.github/workflows/eso-budget.yml'
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  eso-budget:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: install PyYAML
+        run: python3 -m pip install --quiet pyyaml
+      - name: steady-state 1Password reads per day
+        run: python3 scripts/check-eso-budget.py clusters
