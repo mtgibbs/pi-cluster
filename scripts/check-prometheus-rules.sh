@@ -14,4 +14,5 @@ for g in groups:
 yaml.safe_dump({"groups": groups}, open(sys.argv[1], "w"))
 PY
 cp scripts/prometheus-tests/external-secrets.test.yaml "$work/test.yaml"
+chmod -R a+rX "$work"   # mktemp -d is 0700; the container runs as nobody
 docker run --rm --entrypoint promtool -v "$work:/work" prom/prometheus:v2.55.1 test rules /work/test.yaml
