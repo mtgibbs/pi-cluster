@@ -44,8 +44,10 @@ mkdir -p "$T/bin"
 cat > "$T/bin/ansible-playbook" <<'STUB'
 #!/bin/sh
 printf '%s\n' "$@" > "$STUB_ARGV"
-echo "$QNAP_BACKUP_SSH_KEY" > /dev/null
+# record whether the QNAP key reached ansible through its env (it must not: it is a var now)
+if [ -n "${QNAP_BACKUP_SSH_KEY+x}" ]; then echo yes > "$STUB_ARGV.qnapenv"; else echo no > "$STUB_ARGV.qnapenv"; fi
 echo "TASK [render env] ***  leak-test: SECRETVALUE-foo-123456"
+echo "TASK [qnap key] ***  leak-test: qnapqnapqnap"
 echo "beelink                    : ok=3    changed=${STUB_CHANGED:-1}    unreachable=0    failed=0    skipped=0"
 exit "${STUB_RC:-0}"
 STUB
@@ -90,7 +92,15 @@ expect "argv has --check"                 "$(grep -cx -- '--check' "$E/argv")" "
 expect "argv has --diff"                  "$(grep -cx -- '--diff' "$E/argv")" "1"
 expect "argv carries no secret value"     "$(grep -c 'SECRETVALUE' "$E/argv" || true)" "0"
 expect "stdout never leaks the secret"    "$(grep -c 'SECRETVALUE' "$E/out" || true)" "0"
-expect "scrubbed marker present"          "$(grep -c '\*\*\*' "$E/out")" "1"
+expect "scrubbed marker present"          "$(grep -c 'leak-test: \*\*\*' "$E/out")" "2"
+expect "stdout never leaks the QNAP key"  "$(grep -c 'qnapqnapqnap' "$E/out" || true)" "0"
+expect "QNAP key not in ansible's env"    "$(cat "$E/argv.qnapenv")" "no"
+expect "vars file: qnap_backup_ssh_key is the whole multiline key" \
+  "$(jq -r '.qnap_backup_ssh_key' "$E/vars/extra-vars.json")" "$(printf -- '-----BEGIN FAKE-----\nqnapqnapqnap')"
+expect "vars file: no upper-case QNAP key" "$(jq 'has("QNAP_BACKUP_SSH_KEY")' "$E/vars/extra-vars.json")" "false"
+expect "vars file: no pi_cluster_dir"     "$(jq 'has("pi_cluster_dir")' "$E/vars/extra-vars.json")" "false"
+expect "vars file: other vars keep their name" "$(jq -r '.foo_key' "$E/vars/extra-vars.json")" "SECRETVALUE-foo-123456"
+expect "vars file is 0600"                "$(stat -c %a "$E/vars/extra-vars.json" 2>/dev/null || stat -f %Lp "$E/vars/extra-vars.json")" "600"
 expect "mode recorded as check"           "$(field mode)" "check"
 run
 expect "second tick is a no-op"           "$(field result)" "noop"
