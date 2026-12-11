@@ -35,6 +35,40 @@ if [ -z "$KEY" ]; then
 fi
 export OPENCODE_QWEN_KEY="$KEY"
 
+# The shared background service (`opencode serve --service`, opencode >= 2) is what calls the
+# model, and it keeps the env of whichever client started it. If a plain `opencode` started it,
+# it has no key, and every `oc` after that reuses it: LiteLLM answers "No api key passed in" for
+# every beelink model. So before handing off, stop any service that doesn't hold this exact key
+# and start a fresh one from our env. Other TUIs attached to it lose their server
+# (their beelink models were failing anyway). OC_KEEP_SERVICE=1 skips the check.
+# `oc ops` is unaffected: it runs --standalone.
+ensure_service_key() {
+  [ "${OC_KEEP_SERVICE:-0}" = 1 ] && return 0
+  local pid env_line stale=""
+  # Anchored to the binary: an unanchored -f also matches any shell/editor whose command line
+  # merely mentions the string (no key -> false "stale" -> needless restart).
+  for pid in $(pgrep -f '^[^ ]*opencode serve --service' 2>/dev/null || true); do
+    # `ps eww` shows the env of our own processes. Captured, not piped into `grep -q`: under
+    # pipefail, grep -q exiting on the first match SIGPIPEs ps and fails the pipeline, which
+    # would flag a service that DOES have the key.
+    env_line="$(ps eww -o command= -p "$pid" 2>/dev/null || true)"
+    case "$env_line" in
+      *"OPENCODE_QWEN_KEY=$KEY"*) ;;
+      *) stale="$stale $pid" ;;
+    esac
+  done
+  [ -z "$stale" ] && return 0
+  echo "oc: opencode's background service is running without the current qwen key — restarting it." >&2
+  opencode service stop >/dev/null 2>&1 || true
+  for pid in $stale; do
+    for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$pid" 2>/dev/null || break; sleep 0.3; done
+    kill "$pid" 2>/dev/null || true
+  done
+  # Start the replacement ourselves, from this env (which holds the key), rather than leaving it
+  # to whichever client comes next.
+  opencode service start >/dev/null 2>&1 || true
+}
+
 # Homelab MCP role keys for the `ops` diagnostician agent (.opencode/agents/ops.md), which talks to
 # the role servers homelab-{cluster-ops,network-debug,media,household} (opencode.json, machine-local).
 # These are FULL keys (decided 2026-12-02: restart/reconcile/backup tools), so they come from
@@ -66,6 +100,9 @@ if [ "${1:-}" = "ops" ]; then
   fi
   exec opencode --standalone "$@"
 fi
+
+# Interactive TUI and `oc run` both go through the background service: make sure it has the key.
+ensure_service_key
 
 # Interactive TUI (no `run` subcommand) → hand off directly, no timeout.
 if [ "${1:-}" != "run" ]; then
