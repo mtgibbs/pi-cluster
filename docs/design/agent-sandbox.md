@@ -291,6 +291,38 @@ higher human count raises no dollar limit: a human run that outlasts the agent's
 counts are separate, the dollars are not). A separate human key would mean the runner picking between Secrets per
 run, widening what it can mount; so the budget is raised, if at all, on the agent's key in LiteLLM.
 
+**Per-agent daily budgets with human runs (proposal, 2026-12-02 — not yet applied).** The budgets live only in LiteLLM's
+database (virtual keys minted by hand per the README activation checklists, `max_budget` / `budget_duration: 1d`; there is
+no manifest, Ansible or ExternalSecret field for them). I found no definition of the "$15 all-agents" or "$180 monthly"
+limits in this repo or `beelink-ansible` (`litellm_settings` sets only `drop_params`/`telemetry`): today the all-agents
+daily figure is the *sum* of the per-key budgets, and the monthly one is the Anthropic workspace limit. Sizing, from list
+prices in `beelink-ansible/playbooks/50-ai-stack.yml` (Haiku 5.5 $0.10/$0.50 per MTok, Sonnet 5.5 $2/$10, cache reads
+0.1x), **an estimate, not measured** (the ledger's spend column has not been read: no read path from this session):
+a Haiku run of 30 steps re-reading a growing prefix is about $0.03–0.06 with prompt caching, up to about $0.17 without
+(Fabro run 01M8PV08 read 1.68M input tokens); a Sonnet run (the weekly sweep) about $1–3.4. `hot-coder` runs cost $0.
+
+| Key (alias) | Now | Proposed | Why |
+|---|---|---|---|
+| `agent-media-investigator` | $3 (README: unspecified; check) | **$6** | 50 human + 10 event Haiku runs ≈ $2–3 typical, ≈ $10 uncached worst case; $6 covers typical use with 2x headroom. `hot-coder` is tried first and is free. |
+| `agent-sec-researcher` | $3 | **$6** | 50 human + 6 event Haiku runs ≈ $2–3, plus the weekly Sonnet sweep ≈ $1–3. |
+| `agent-ops-investigator` | $3 | $3 (unchanged) | No human path; 12 event runs ≈ $0.5–2. |
+
+Sum = **$15**, exactly the stated daily spike limiter, so it does **not** need to rise, and the $180 monthly ceiling
+stays (the sum can only hit $15 on a day where everything maxes out; typical use is a fraction). Do not raise the
+limiter to make 50 runs "fit": if real spend reads higher, re-size from the ledger first.
+
+*Event-storm protection with one shared key per agent.* The dollars cannot be split per trigger on one key (a second
+key would mean the runner choosing Secrets per run). What bounds an event storm is the event **count** cap, which stays:
+at most 10 (media) / 6 + sweep (sec) event runs a day ≈ $0.5–1.7 (media) and ≈ $1.3–5 (sec, worst case with a Sonnet
+sweep) of a $6 key, so an alert or webhook storm cannot take the whole key. Residual risk: that is a bound on *typical*
+event runs, not a reservation: one runaway uncached Sonnet sweep (up to ≈ $3.4) plus event Haiku runs can leave a human
+only about half of the sec key. And the ops-investigator storm can only ever spend its own $3 key, never these.
+
+*To apply (needs Matt's go-ahead; nothing here was run against LiteLLM).* UI: LiteLLM admin → Virtual Keys → key alias
+→ Edit → Max Budget = 6, Budget Duration = 1d. Or `POST /key/update` with the master key from `op` (never pasted) and
+body `{"key": "<the virtual key>", "max_budget": 6, "budget_duration": "1d"}`; look the key up by alias with
+`GET /key/info` first. Then read `litellm_key_max_budget_usd{key_alias=...}` from the existing exporter to confirm.
+
 When a limit is hit, the model gateway refuses the call, the run ends as `failed` with that reason, and Matt is told.
 Agents whose manifest allows `hot-coder` keep working, since local models cost nothing.
 
