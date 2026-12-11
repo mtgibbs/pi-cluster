@@ -51,7 +51,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: runner
-              image: ghcr.io/mtgibbs/beelink-deploy-runner:0.1.0
+              image: ghcr.io/mtgibbs/beelink-deploy-runner:0.1.1
               imagePullPolicy: IfNotPresent
               command: ["/usr/local/bin/deploy-runner.sh"]
               env:
