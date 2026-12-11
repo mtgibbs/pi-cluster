@@ -10,9 +10,13 @@
 # laptop, stop the container and confirm it says SIMULATED) is spec §11 and is a human's job
 # after merge; a grep cannot prove "recovered without a refresh".
 #
-# Run from repo root:  ./specs/pulse-live-feed/verify.sh
+# Run from pi-cluster root:  BEELINK_ANSIBLE_DIR=../beelink-ansible ./specs/pulse-live-feed/verify.sh
 set -uo pipefail
-F="${F:-harness-console/index.html}"
+# The page moved to beelink-ansible (files/harness-console/index.html, beelink-ansible#70);
+# pi-cluster no longer carries a copy. Point BEELINK_ANSIBLE_DIR at that checkout, or set F.
+F="${F:-${BEELINK_ANSIBLE_DIR:-../beelink-ansible}/files/harness-console/index.html}"
+# Every check is presence-gated, so a missing file would PEND everything and "pass". Refuse.
+[ -f "$F" ] || { echo "  FAIL  $F not found — set BEELINK_ANSIBLE_DIR or F (the page lives in beelink-ansible)" >&2; echo; echo "VERIFY: FAIL"; exit 1; }
 fail=0
 ok(){   echo "  PASS  $1"; }
 no(){   echo "  FAIL  $1" >&2; fail=1; }
@@ -179,10 +183,11 @@ if has "feedState" && has "stepSimTrans"; then
 fi
 
 # --- Scope: this spec may not touch the collector (it is in another repo, §5) ---
-if [ -n "$(git status --porcelain -- files/ 2>/dev/null)" ]; then
-  no "changes outside harness-console/ — the collector lives in beelink-ansible (§5)"
+# The page and the collector now share a repo, so guard the collector file itself.
+if [ -n "$(git -C "$(dirname "$F")" status --porcelain -- server.js 2>/dev/null)" ]; then
+  no "server.js changed — the collector is out of scope; only index.html may change (§5)"
 else
-  ok "change stayed inside this repo's scope (§5)"
+  ok "collector untouched (§5)"
 fi
 
 echo
