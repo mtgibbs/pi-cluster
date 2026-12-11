@@ -27,7 +27,7 @@ otherwise; its one `ansible-playbook` call carries `--check`; `scripts/beelinkde
 | `external-secret-vars*.yaml` | The 28 `op://` extra-vars of `deploy-ai-stack.sh` (23 `pi-cluster` + 5 `homelab-agent`) + QNAP key. `scripts/beelinkdeploy/check-vars-contract.sh [deploy-ai-stack.sh]` keeps them equal to `policy/required_vars` (and to the script). |
 | `external-secret-creds.yaml` | deploy SSH key, read-only GitHub token (both **new items**), ntfy password (reused). |
 | `networkpolicies.yaml` | default-deny + DNS, GitHub 443 (non-RFC1918), ntfy, `192.168.1.70:22` only. |
-| `cronjob-*.yaml` | Ship **`suspend: true`**; enabling is a PR. |
+| `cronjob-*.yaml` | `suspend: false` (enabled). They exit immediately while `DEPLOY_PAUSED=true`. |
 | `scripts/beelinkdeploy/` | Runner script, tests, Dockerfile (`ghcr.io/mtgibbs/beelink-deploy-runner`), CI workflow `build-beelink-deploy-runner.yml`. |
 
 ## Enabling it (human steps; nothing here is guessed or minted for you)
@@ -44,4 +44,4 @@ otherwise; its one `ansible-playbook` call carries `--check`; `scripts/beelinkde
 8. Deploy = `git tag -s deploy/YYYYMMDD-N <sha-on-main> && git push origin deploy/YYYYMMDD-N` (needs
    `git config gpg.format ssh`). Phase 0 will answer with a `--check --diff` result on ntfy, never an apply.
 
-Kill switch: step 7's patch with `true`; or `kubectl -n beelink-deploy patch cronjob <name> -p '{"spec":{"suspend":true}}'`.
+Kill switch: step 7's patch with `true` (the ConfigMap is `ssa: IfNotPresent`, so Flux does not revert it). Do not rely on `kubectl patch cronjob ... suspend`: Flux reverts it to git on the next reconcile.
