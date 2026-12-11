@@ -56,6 +56,11 @@ check("no user_said refused", call("POST", "/v1/ideas", "SUBMITTOK", {"idea": ID
 check("short idea refused", call("POST", "/v1/ideas", "SUBMITTOK", {"idea": "hi", "user_said": "yes"})[0] == 400)
 check("bad spec refused", call("POST", "/v1/ideas", "SUBMITTOK", {**IDEA, "spec": "../x; rm -rf"})[0] == 400)
 check("cloud profile refused by default", call("POST", "/v1/ideas", "SUBMITTOK", {**IDEA, "profile": "all-cloud"})[0] == 400)
+check("hybrid refused too", call("POST", "/v1/ideas", "SUBMITTOK", {**IDEA, "profile": "hybrid"})[0] == 400)
+try:
+    gateway.Gateway({**os.environ, "GATEWAY_PROFILES": "hybrid,all-cloud"}); check("env cannot widen profiles", False)
+except ValueError:
+    check("env cannot widen profiles", True)
 check("nothing submitted yet", not (tmp / "argv").exists())
 for p in ("/v1/runs/x/approve", "/v1/approve", "/v1/runs/01ABCDEFGHJKMNPQRSTV/answer", "/v1/merge"):
     check("no route " + p, call("POST", p, "SUBMITTOK", {})[0] == 404, p)

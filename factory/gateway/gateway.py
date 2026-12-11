@@ -21,7 +21,7 @@ line, `name:sha256-hex-of-token:scope` with scope `read` or `submit`; only hashe
 Every call (allowed or refused) is a JSON line on stdout and in GATEWAY_AUDIT_LOG if set.
 
 Env: FABRO_URL, FABRO_DEV_TOKEN (the only place the Fabro token goes), GATEWAY_TOKENS_FILE,
-GATEWAY_PORT (default 9120), GATEWAY_PROFILES (comma list, default all-local),
+GATEWAY_PORT (default 9120), GATEWAY_PROFILES (may only narrow the built-in all-local ceiling),
 GATEWAY_SUBMIT (path to submit.sh, default ../submit.sh), GATEWAY_AUDIT_LOG.
 """
 import hashlib, hmac, json, os, pathlib, re, subprocess, sys, threading, time
@@ -34,6 +34,9 @@ SPEC_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+){0,5}$")
 # A run in one of these is finished. Anything else (including a kind we have never seen)
 # counts as active: an unknown state fails closed to "busy", never to "free".
 TERMINAL = {"succeeded", "failed", "cancelled", "canceled", "archived", "completed", "removed"}
+# Hard ceiling, not configuration: the all-local profile is the only one this gateway will ever
+# start (hybrid/cloud profiles spend Matt's Claude quota). GATEWAY_PROFILES can only narrow it.
+ALLOWED_PROFILES = ("all-local",)
 SUBMIT_LOCK = threading.Lock()   # one submit at a time, so two callers cannot both see "free"
 
 
@@ -60,7 +63,10 @@ class Gateway:
         self.fabro = env["FABRO_URL"].rstrip("/") + "/api/v1"
         self.ftoken = env["FABRO_DEV_TOKEN"]
         self.tokens = load_tokens(env["GATEWAY_TOKENS_FILE"])
-        self.profiles = [p.strip() for p in env.get("GATEWAY_PROFILES", "all-local").split(",") if p.strip()]
+        asked = [p.strip() for p in env.get("GATEWAY_PROFILES", "all-local").split(",") if p.strip()]
+        self.profiles = [p for p in asked if p in ALLOWED_PROFILES]
+        if not self.profiles:
+            raise ValueError("GATEWAY_PROFILES names no allowed profile; the gateway only starts all-local runs")
         self.submit = env.get("GATEWAY_SUBMIT") or str(HERE.parent / "submit.sh")
         self.audit_path = env.get("GATEWAY_AUDIT_LOG")
         self.env = env

@@ -65,26 +65,36 @@ client is linked into `~/.local/bin`. All three Claude instances share the image
 reaches `claude`, `claude-2` and `claude-3`. Env (`FACTORY_GATEWAY_URL`, `FACTORY_GATEWAY_TOKEN`)
 is NOT yet in the compose service blocks: that is the credential decision below.
 
+## Decisions (Matt, 2026-12-11)
+
+1. **Gateway on the Beelink host first**, beside ai-broker; in-cluster later.
+2. **Per-container tokens, minted host-local** like ai-broker's (`/opt/ai-stack/factory-gateway/tokens/<container>`,
+   0600 root, never printed or committed). The gateway sees only hashes (`tokens.hashed`, handed to the
+   unit as a systemd credential). Rotate one by deleting its file and redeploying.
+3. **Only `claude-3` may submit**, and only the `all-local` profile. `claude` and `claude-2` hold
+   read-only tokens. Duet's reads and submits go through `claude-3`. The profile ceiling is a constant in
+   `gateway.py` (`ALLOWED_PROFILES`); `GATEWAY_PROFILES` can only narrow it, and a test proves
+   `hybrid` is refused. The submit/read split is the `scope` the playbook writes per token.
+4. **Known standing copy of the Fabro admin token.** The gateway host holds the shared `fabro/dev-token`
+   in `/opt/ai-stack/factory-gateway/gateway.env` (0600 root; the unit runs as a dynamic user and reads
+   only the credential it is given). Source of truth stays 1Password (`op://pi-cluster/fabro/dev-token`,
+   resolved by `deploy-ai-stack.sh`); it is never in git or in a container env. Accepted for the trial.
+   **Plan to remove it:** scoped Fabro tokens if Fabro grows them, or a GitHub App plus a gateway-side
+   credential that can only create runs; revisit when the gateway moves in-cluster.
+
+## Wiring (beelink-ansible PR)
+
+`files/factory-gateway.service` (systemd, `DynamicUser`, `ProtectSystem=strict`), tokens minted and
+hashed in `playbooks/50-ai-stack.yml`, the code checked out from pi-cluster `main` (so only
+PR-merged gateway code runs), `ufw` allows the Docker bridges to :9120 only, and `FACTORY_GATEWAY_URL`
++ `FACTORY_GATEWAY_TOKEN` in the three claude compose blocks (`http://host.docker.internal:9120`).
+Audit: `journalctl -u factory-gateway` (JSON lines: caller, route, code, `user_said`).
+
 ## Status
 
-Built and locally tested: gateway (24 checks, fake Fabro + fake `submit.sh`), client (stub
-gateway), playbook syntax check. **Not verified:** the gateway against the real Fabro API (the
-run-status `kind` values are guessed from `report.py`; an unknown value counts as busy, so the
-failure is "refuses", not "double-submits"); the image build; a live Claude session loading the
-skill and asking first; Duet reaching the question through Remote Control.
-
-## Decisions for Matt
-
-1. **Where does the gateway run?** Options: (a) Beelink host beside ai-broker (needs the
-   factory checkout and the Fabro token on the host; fastest); (b) in-cluster Deployment next to
-   Fabro (Fabro token via ExternalSecret `fabro/dev-token`, `submit.sh` baked in an image;
-   cleaner, more manifests). Recommend (b) long-term, (a) to trial.
-2. **Token scope.** One `submit` token per container (three), plus optionally `read`-only for
-   Duet's session? Minted on the host like broker tokens, no 1Password item. OK to add the two env
-   vars to the three compose blocks?
-3. **Who may submit?** Any of the three containers, or only `claude-3` (the Duet one)? And profile
-   allowlist: `all-local` only, or also `hybrid` (spends Claude Haiku/Sonnet quota)?
-4. **Fabro token on a new host** is a new standing copy of the shared admin token. Acceptable, or
-   wait for scoped tokens / a GitHub App?
-5. **Redeploy.** The harnesses must be rebuilt to pick this up, and recreating a container kills
-   a live session: Matt's call, when nobody is attached.
+Built and locally tested: gateway (26 checks, fake Fabro + fake `submit.sh`), client (stub gateway),
+playbook syntax check and the token-hash template. **Unverified until it runs:** the gateway against
+the real Fabro API (run-status `kind` values are guessed from `report.py`; an unknown value counts as
+busy, so the failure is "refuses", not "double-submits"); the host's python3 being >= 3.11 (`submit.sh`
+uses `tomllib`); the exact 1Password path `fabro/dev-token` field name; the image build; a live
+session loading the skill and asking first; Duet relaying the question over Remote Control.
