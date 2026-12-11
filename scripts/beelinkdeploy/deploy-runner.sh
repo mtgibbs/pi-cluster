@@ -16,6 +16,7 @@
 #   RUN_KIND     tags | drift   (tags: process new deploy/* tags; drift: re-check the last verified tag)
 #
 # Secrets are read from files, passed to ansible through a 0600 vars file, and scrubbed from all output.
+# No secret goes in argv or env, the multiline QNAP key included (it is the qnap_backup_ssh_key var).
 # This script must never be run with -x, and must never echo a secret.
 # jq filters use $vars inside single quotes on purpose
 # shellcheck disable=SC2016
@@ -196,28 +197,26 @@ missing_vars() {
   done < <(grep -vE '^[[:space:]]*(#|$)' "$POLICY_DIR/required_vars")
 }
 build_vars() {
-  local v f d
+  local v f d k
   mkdir -p "$VARS_DIR"; VARS_FILE="$VARS_DIR/extra-vars.json"
   printf '{}' > "$VARS_FILE"
   while read -r v; do
     [ -n "$v" ] || continue
-    [ "$v" = "QNAP_BACKUP_SSH_KEY" ] && continue          # multiline; goes in the child's env, see qnap_env
     f=""; for d in vars vars-agent; do [ -s "$SECRETS_DIR/$d/$v" ] && f="$SECRETS_DIR/$d/$v"; done
-    jq -c --arg k "$v" --rawfile val "$f" '. + {($k): ($val|rtrimstr("\n"))}' "$VARS_FILE" > "$VARS_FILE.tmp" && mv "$VARS_FILE.tmp" "$VARS_FILE"
+    # the file is named for the ESO secretKey; the multiline QNAP key is the playbook's qnap_backup_ssh_key var
+    k="$v"; [ "$v" = "QNAP_BACKUP_SSH_KEY" ] && k="qnap_backup_ssh_key"
+    jq -c --arg k "$k" --rawfile val "$f" '. + {($k): ($val|rtrimstr("\n"))}' "$VARS_FILE" > "$VARS_FILE.tmp" && mv "$VARS_FILE.tmp" "$VARS_FILE"
   done < <(grep -vE '^[[:space:]]*(#|$)' "$POLICY_DIR/required_vars")
-  # playbook default points at a sibling pi-cluster checkout; only an untagged-run task reads it
-  jq -c '. + {pi_cluster_dir:"/nonexistent"}' "$VARS_FILE" > "$VARS_FILE.tmp" && mv "$VARS_FILE.tmp" "$VARS_FILE"
 }
 
 # --- the ONE ansible invocation: --check --diff, always ---------------------------------------------------
 CHECK_RC=0; CHECK_LOG=""
 run_check() { # sha tags(comma)
-  local sha="$1" tags="$2" host user key kh qnap=""
+  local sha="$1" tags="$2" host user key kh
   host="$(pol beelink_host)"; user="$(pol beelink_user)"
   key="$WORK_DIR/id_deploy"; kh="$WORK_DIR/known_hosts"
   install -m 0600 "$SECRETS_DIR/creds/ssh_key" "$key"
   grep -vE '^[[:space:]]*(#|$)' "$POLICY_DIR/known_hosts" > "$kh"
-  [ -s "$SECRETS_DIR/vars/QNAP_BACKUP_SSH_KEY" ] && qnap="$(cat "$SECRETS_DIR/vars/QNAP_BACKUP_SSH_KEY")"
   git -C "$REPO" checkout -q --detach "$sha"
   [ "$(git -C "$REPO" rev-parse HEAD)" = "$sha" ] || { CHECK_RC=99; return 0; }
   CHECK_LOG="$WORK_DIR/check.log"
@@ -230,7 +229,7 @@ run_check() { # sha tags(comma)
   # structural guarantee: --check is in argv or we do not run
   case " ${argv[*]} " in *" --check "*) ;; *) CHECK_RC=98; return 0 ;; esac
   set +e
-  ( cd "$REPO" && QNAP_BACKUP_SSH_KEY="$qnap" ANSIBLE_NOCOLOR=1 ANSIBLE_HOME="$WORK_DIR/.ansible" \
+  ( cd "$REPO" && ANSIBLE_NOCOLOR=1 ANSIBLE_HOME="$WORK_DIR/.ansible" \
       ANSIBLE_LOCAL_TEMP="$WORK_DIR/.ansible/tmp" ANSIBLE_SSH_CONTROL_PATH_DIR="$WORK_DIR/cp" \
       ANSIBLE_HOST_KEY_CHECKING=True ANSIBLE_COLLECTIONS_PATH="${ANSIBLE_COLLECTIONS_PATH:-/opt/ansible/collections}" \
       ANSIBLE_RETRY_FILES_ENABLED=False "${argv[@]}" ) > "$CHECK_LOG" 2>&1
