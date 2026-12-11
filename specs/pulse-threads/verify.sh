@@ -10,9 +10,13 @@
 # behavioural criterion was compiled into a shape-grep (specs/harness-multi-repo, pi-cluster#86).
 # arcPoint is required to be pure so it can be lifted out and run.
 #
-# Run from repo root:  ./specs/pulse-threads/verify.sh
+# Run from pi-cluster root:  BEELINK_ANSIBLE_DIR=../beelink-ansible ./specs/pulse-threads/verify.sh
 set -uo pipefail
-F="${F:-harness-console/index.html}"
+# The page moved to beelink-ansible (files/harness-console/index.html, beelink-ansible#70);
+# pi-cluster no longer carries a copy. Point BEELINK_ANSIBLE_DIR at that checkout, or set F.
+F="${F:-${BEELINK_ANSIBLE_DIR:-../beelink-ansible}/files/harness-console/index.html}"
+# Every check is presence-gated, so a missing file would PEND everything and "pass". Refuse.
+[ -f "$F" ] || { echo "  FAIL  $F not found — set BEELINK_ANSIBLE_DIR or F (the page lives in beelink-ansible)" >&2; echo; echo "VERIFY: FAIL"; exit 1; }
 fail=0
 ok(){   echo "  PASS  $1"; }
 no(){   echo "  FAIL  $1" >&2; fail=1; }

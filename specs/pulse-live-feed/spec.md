@@ -1,5 +1,12 @@
 # Spec: pulse — the live feed never needs a refresh
 
+> **Moved (2026-12-11).** The page this spec changes no longer lives in pi-cluster. It is
+> `files/harness-console/index.html` in **beelink-ansible**, next to its collector `server.js`,
+> deployed by `playbooks/50-ai-stack.yml` (beelink-ansible#70). Read every
+> `harness-console/index.html` below as that path. `tasks.txt` and `verify.sh` are retargeted;
+> run the gate as `BEELINK_ANSIBLE_DIR=<checkout> ./specs/pulse-live-feed/verify.sh` from pi-cluster.
+> An executor needs a beelink-ansible checkout to do this work.
+
 ## 1. Why · [R]
 
 The pulse page (`pulse.lab.mtgibbs.dev`) is a wall dashboard. It is opened once and left open

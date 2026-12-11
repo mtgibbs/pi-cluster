@@ -4,9 +4,16 @@ A generative-art view of the coding-agent harness (and, eventually, the whole
 house): each agent is a spinning 3D ball of dust that drifts and bonds like an
 atom, brightening as it thinks and touching the others when they work together.
 
-`index.html` is the **pinned art-direction baseline** (artifact version
+> **The code moved.** The page (`index.html`) and its collector (`server.js`) now
+> live together in **beelink-ansible** at `files/harness-console/`, and
+> `playbooks/50-ai-stack.yml` deploys them to the Beelink (beelink-ansible#70).
+> Edit them there. pi-cluster keeps no copy. This README stays as the design
+> history and data contract; the `pulse.lab` DNS record is still in
+> `clusters/pi-k3s/pihole/pihole-custom-dns.yaml`.
+
+`index.html` began as the **pinned art-direction baseline** (artifact version
 `atom-baseline-v1`, locked 2026-07-21). It's a single self-contained file — no
-build, no dependencies, Canvas 2D. Open it directly in a browser.
+build, no dependencies, Canvas 2D.
 
 ## Why this model (rejected alternatives)
 
@@ -65,7 +72,11 @@ instead of a terminal table.
 5. **Density** — if Canvas 2D taps out, port the field to WebGL for the
    full "pixel cloud" density.
 
-## Open decision
+## Hosting decision (resolved)
+
+**Resolved: the Beelink.** Page and collector both live in beelink-ansible
+(`files/harness-console/`), served behind Caddy as `pulse.lab.mtgibbs.dev`. The
+original question, kept for context:
 
 **Where it's hosted** — on the Beelink (static page + the collector next to the
 harness containers it watches) vs. in-cluster (`clusters/pi-k3s/…`, Flux-managed,
