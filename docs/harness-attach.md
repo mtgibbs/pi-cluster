@@ -77,6 +77,12 @@ Claude instances heavily at once. Pi-side headless fleet: pi5-worker-2, 2 Jobs m
 | agents | `ops` (project `.opencode/agents/ops.md`) | present: the container's pi-cluster clone carries it |
 | permissions | edit/bash `ask` (global) | `allow` (PR-gated unattended loops) |
 
+The claude harnesses (`claude`, `-2`, `-3`) are different: their entrypoint merges the four `homelab-*` role servers
+(read-only keys from the `MCP_*_KEY` env vars, no key on disk) into `/home/agent/.claude.json` every boot
+(beelink-ansible#80). Before that they had none, and a stale pre-role-split `homelab` entry in an unpulled
+pi-cluster clone produced `Dynamic Client Registration rejected (HTTP 404): Cannot POST /register` (empty key, 401,
+OAuth fallback). Fix a stale clone with `git pull`.
+
 Skipped on purpose: `instructions` pointing at `/Users/mtgibbs/.config/opencode/memory/*` (Mac paths, personal
 memory); the Keychain-first `oc` launcher; the laptop's `@opencode-ai/plugin` node_modules; `~/.local/share/opencode`
 (session DB and any `auth.json`, never copied). Secret-bearing entries in the laptop config: only
