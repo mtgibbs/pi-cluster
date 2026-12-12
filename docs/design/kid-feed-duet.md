@@ -1,27 +1,32 @@
 # Kid and school daily-tasks feed for Claude Duet
 
 **Status:** design only, 2026-12-11. Nothing here is built or deployed.
-**Scope:** a minimized feed of school items that Claude Duet (Anthropic's always-on cloud
-assistant) can read to remind Matt, draft things for him, and ask before doing anything else.
+**Scope:** a minimized feed of school **action items** (things a parent has to do) that Claude
+Duet (Anthropic's always-on cloud assistant) can read to chase Matt, draft things for him, and
+ask before doing anything else. It is a to-do list with due dates, not a calendar.
 **Method:** mapped from the repo and docs. No email content, n8n execution, or database row was read.
 Duet facts come from Anthropic's own pages fetched on 2026-12-11 (listed at the end); see
 [What was verified](#what-was-verified) for what they do and do not settle.
 
 ## Recommendation
 
-**Do it, but only as a narrow, one-way projection, and trial it for two weeks before trusting it.**
+**Do it, but only as a narrow action-item list, and trial it for two weeks before trusting it.**
 
-- n8n writes a stripped copy of upcoming school items to **one dedicated Google Calendar**
-  ("School feed"). Duet reads it through its Google Calendar connector. Outbound only: no new
-  inbound exposure, no inbox access, no new public endpoint.
-- Duet may **read, remind and draft**. Anything that sends, pays, signs or RSVPs is Matt's tap
-  every time. Family mail is never connected to Duet.
+- **The unit is an action item, not a date.** "Sign the field trip form by Friday", not
+  "Field trip on the 19th". Dates with nothing to do stay on the phones' calendars.
+- **Duet is the front end the Family Board never became.** The board already shows
+  action-required items and nobody opens it. A list you must go and look at does not get
+  looked at. Duet brings the open items to Matt and Matt closes them by saying so.
+- **Delivery is a pull through the `claude3` harness session** from a new minimized LAN
+  endpoint. Nothing new is exposed and nothing leaves the house until Duet asks. There is no
+  Google Calendar in this household's setup, so the calendar route is dropped.
+- Duet may **read, remind and draft**, and mark an item done when Matt says it is. Anything
+  that sends, pays, signs or RSVPs is Matt's tap every time. Family mail is never connected.
 - The feed carries **structured fields only**. No email body, no quote from the email, no
   subject line, no sender, no link, no teacher name.
-- The honest counter-argument: ntfy pushes, the Family Board and the per-kid calendars already
-  remind the family without any data leaving the house. Duet adds cross-referencing with Matt's
-  own calendar and drafting. If that is not worth sending a school schedule to a second cloud
-  company, skip this. See [Privacy](#5-privacy-and-whether-to-do-this-at-all).
+- The honest counter-argument: ntfy already pushes deadlines without any data leaving the
+  house. If chasing and closing items through Duet is not worth sending a school to-do list
+  to a cloud company, skip this. See [Privacy](#5-privacy-and-whether-to-do-this-at-all).
 
 ## 1. Today's flow, end to end
 
@@ -82,26 +87,45 @@ Points that matter for this design:
 A new gold projection, `duet_feed`, rebuilt from `intake_items`. It is a whitelist: a column
 reaches Duet only if it is named here.
 
+**What qualifies.** A row is in the feed only if a parent or kid has to do something:
+`action_required` is true and the action is one of the enum values below. This is the same
+cut the Family Board makes for its action-required emphasis. Out: events with nothing to do,
+FYI rows, announcements, "go look at this site" pointers.
+
 ### Fields
 
 | Field | Values | Source and rule |
 | :--- | :--- | :--- |
 | `id` | `kf-<intake id>` | Opaque. Doubles as the source pointer: it resolves only on the LAN board. |
-| `kind` | `event` `deadline` `form` `payment` `supplies` `assignment` `missing` | Enum. Mapped from `type` plus a new `action` value from the extractor. |
-| `action` | `none` `attend` `sign` `pay` `bring` `rsvp` `submit` | Enum. New extractor field; today only `actionRequired` exists. |
-| `title` | ≤ 80 characters | The only free text. Sanitized (below). |
-| `when` | date, or date and time | `due_at`, floating local time as the ICS builder does now. |
-| `who` | `ronin` `rory` `both` `unknown` | First-name slot only. See question 3 for neutral labels. |
-| `amount` | `$N` or `$N.NN` | Kept only if it matches that pattern; otherwise dropped. |
+| `action` | `sign` `pay` `bring` `rsvp` `submit` `attend` `turn-in` | Enum, and the heart of the item. New extractor field; today only `actionRequired` exists. `turn-in` is Canvas `missing` work. |
+| `title` | ≤ 80 characters | What the thing is. The only free text. Sanitized (below). |
+| `do_by` | date, date and time, or none | `due_at`, floating local time as the ICS builder does now. An attribute of the item, not its identity. |
+| `who` | `ronin` `rory` `both` `unknown` | Which kid it concerns. First-name slot only. See question 3 for neutral labels. |
+| `amount` | `$N` or `$N.NN` | For `pay`. Kept only if it matches that pattern; otherwise dropped. |
 | `course` | short text | Canvas-sourced rows only (from the API, not from an LLM). |
 | `confidence` | `high` `medium` | Banded from the 0 to 1 score. Below 0.6 is not published. |
 | `source` | `email` `canvas` | Channel class only. |
-| `status` | `open` `seen` | From `board_acks`. |
+| `status` | `open` `done` | `done` once any parent has acked it (`board_acks`). |
+| `age_days` | integer | Days since it arrived, so Duet can say "this has been open a week". |
 
-`forms to sign`, `supplies` and `payments due` are not separate types today. They need one
-extractor change: add `action` to the prompt schema, validated against the enum in
-`Parse Records`. Until then the projection can only emit `event`, `deadline`, `payment` (from
-`dues` plus an amount), `assignment` and `missing`.
+The extractor needs one change: add `action` to the prompt schema, validated against the enum
+in `Parse Records`. Until then the projection can only infer `pay` (from `dues` plus an amount)
+and `turn-in` (Canvas `missing`); everything else would arrive as a generic "do something".
+
+### Lifecycle
+
+```
+open  ──(Matt tells Duet "done", or anyone acks on the board)──▶  done  ──▶  dropped next build
+open  ──(do_by passed by 2 days, or 14 days old with no date)──▶  expired, dropped
+```
+
+- **Closing an item is the one write-back.** Duet asks the harness session to call the
+  existing ack API for that `id` as `matt`. It is reversible, touches nothing outside
+  `board_acks`, and is the only thing the session may write.
+- Duet may mirror open items into its own Tasks tab (its built-in to-do list). The house copy
+  stays the source of truth; the mirror is rebuilt from it.
+- The feed returns **open items only**, soonest first, capped at 15. A brief nobody reads past
+  the fifth line is the board again.
 
 ### Deliberately not included
 
@@ -138,75 +162,65 @@ the damage.
 - The projection keys on `intake_items.id`, which is already stable across re-extraction.
 - Collapse across sources on `(who, date, kind, title-slug)`, preferring the Canvas row. This
   is new; the pipeline has no cross-source dedup today.
-- The calendar event id is derived from the feed id, so a republish updates in place.
 
 ### Retention
 
-- Published window: due from yesterday through 14 days out. Undated action items: 14 days
-  from receipt, then gone.
-- Events are deleted from the feed calendar 7 days after their date.
-- Every publish is a full reconcile: anything in the calendar that is not in the current
-  projection is deleted. The calendar is disposable and rebuildable from silver.
+- An item leaves the feed when it is done, 2 days after `do_by`, or 14 days after receipt
+  if it has no date.
+- The feed is computed on request from silver. There is no copy to clean up at home.
 - **Out of our control:** whatever Duet has already read stays in its chats, tasks and memory
   until Matt deletes Duet data. Retention at the source does not pull it back.
 
-### When it publishes
+### When it updates
 
-Event-driven, the same way the digest is pinged: after `Cleanup` in the mail workflow and
-after the Canvas sink. The expiry sweep rides on the existing 7am reminders run. No new poller.
+The endpoint reads silver at request time, so it is current as soon as intake stores a row.
+No publisher, no schedule, no new poller.
 
 ## 3. Delivery into Duet
 
+This household has no Google Calendar, so there is no connector Duet already reads that n8n
+could write to. Duet documents no inbound webhook. What is left:
+
 | Option | Supported by Duet? | New inbound exposure | Verdict |
 | :--- | :--- | :--- | :--- |
-| **A. Dedicated Google Calendar written by n8n** | Yes. Calendar is a named Duet connector and the connector reads shared calendars | None (n8n calls out) | **Recommended** |
-| B. Google Sheet or Doc written by n8n | Google Drive is a named connector; docs say Duet can create and update docs | None | Phase 2, for undated tasks |
-| C. Harness session `claude3` over Remote Control | Docs say Duet can message Claude Code sessions, asking first | None | Drill-down only |
-| D. Read-only MCP or HTTP endpoint behind auth | **Probably not.** Custom connectors are listed for "Claude, Cowork, and Claude Desktop"; Duet is not in the list | Yes, a public endpoint | Rejected |
-| E. Published page or artifact Duet browses | Browsing is stated; reading a given URL on a schedule is not | Yes, or the page is public | Rejected |
+| **A. Harness session over Remote Control reads a minimized LAN endpoint** | Docs say Duet can message Claude Code sessions, asking first. Driving a session on another host is not stated | None | **Recommended for the trial** |
+| B. File in a folder the Duet Mac app may read | Mac app can "read folders you allow". Whether scheduled checks see it with the Mac asleep is not stated | None | Second choice; test it |
+| C. Read-only MCP endpoint behind OAuth | **Not documented.** Custom connectors are listed for "Claude, Cowork, and Claude Desktop"; Duet is not in the list | Yes, a public endpoint | Only if a five-minute test shows Duet can call a custom connector |
+| D. Token-gated public page Duet browses | Browsing is stated; reading a given URL on a schedule is not | Yes | Last resort |
+| E. Another app already connected to Duet (Notion, Drive, a non-Google calendar) | Depends on the app | None (n8n calls out) | Good if one exists; see question 4 |
 | F. Digest emailed to an inbox Duet reads | Gmail is a named connector | None | **Ruled out** by the standing inbox rule |
 
-**A. Dedicated calendar (recommended).**
+**A. Harness session (recommended for the trial).**
 
-- A Google service account owns nothing. Matt creates a secondary calendar "School feed" and
-  shares it with the service account as editor. The credential can touch that one calendar and
-  nothing else in any Google account. This is a new per-role credential (walk the secrets
-  graph first; nothing existing covers Google).
-- Each feed row becomes one event. Title is the sanitized title prefixed with the slot, for
-  example `[Rory] Field trip form due`. The description is fixed `key: value` lines generated
-  from the enums (`kind`, `action`, `amount`, `confidence`, `id`). No guests, no location.
-- Costs: the schedule now also sits at Google. The source mail was already forwarded from a
-  Gmail account, so Google holds a superset already.
-- Confirmed: the Google Calendar connector can view "shared calendars you have access to", and
-  Duet checks connected apps "every few hours". So a new item can take hours to be noticed;
-  this is a morning-brief feed, not an alert channel. ntfy stays the alert channel.
-- Confirmed: connector tools take a per-tool permission (Always allow, Needs approval,
-  Blocked). Set the calendar's create, update and delete tools to **Blocked** or **Needs
-  approval** so Duet cannot change the feed. Whether Duet honours the setting made in Claude
-  is not stated; check it in the hand test.
-- Anthropic's two pages disagree on whether the calendar connector can write at all (the help
-  article says create, update, delete; the connector doc page says read-only). Assume it can.
+- New n8n workflow `GET /webhook/duet-feed`: LAN-only, token-gated, returns the whitelisted
+  fields for open items and nothing else. Never point the session at `/webhook/feed`, which
+  returns `body_text`.
+- Duet messages the session ("open school items"), the session fetches the endpoint and
+  replies with the list. Marking done goes back the same way to the ack API.
+- With "always allow" off, every ask needs Matt's tap, so Duet cannot chase on its own. For
+  a proactive morning brief, use a **separate locked-down session**, not `claude3`: its only
+  permitted tools are those two HTTP calls, with no shell, no repo and no push identity.
+  "Always allow" is acceptable for that session and no other.
+- Unverified: that Duet can see and drive a session on the Beelink, and whether it gets the
+  full reply. The trial in `reports/duet-homelab-access-scoping-2026-12-11.md` settles both.
 
-**B. Sheet or Doc.** Same service-account pattern with one shared file. Holds undated items
-(`supplies`, forms with no date) that a calendar represents badly. Add only if the trial shows
-undated items matter.
+**B. Mac folder.** A small job on the Mac pulls the same endpoint into a file in an allowed
+folder. No session in the loop, so no shell behind the feed at all. Done-marking has no path
+back, so it would be read-only. The Mac article was not read.
 
-**C. Harness session.** Already scoped in `reports/duet-homelab-access-scoping-2026-12-11.md`.
-Data stays home until asked, but each message needs Matt's approval with "always allow" off,
-so it cannot drive proactive reminders. Good for "show me more on kf-123". If used, the
-session reads a new minimized endpoint, never `/webhook/feed`, which returns `body_text`.
-Unverified: that Duet can drive a session on a remote host at all.
+**C. Custom MCP.** If Duet turns out to call custom connectors, a two-tool MCP (`list_open`,
+`mark_done`) is the cleanest shape. It would be the first public endpoint serving kids' data,
+so it needs OAuth or Cloudflare Access, and a separate design.
 
-**D and E** both need the first public endpoint that serves kids' data, plus a long-lived
-secret held in Anthropic's cloud, for a capability the Duet docs do not confirm. Not worth it
-when A needs neither.
+Duet checks connected apps "every few hours". Whatever the route, this is a brief-and-chase
+feed, not an alert channel. ntfy stays the alert channel.
 
 ## 4. Action tiers
 
 | Tier | What | Rule |
 | :--- | :--- | :--- |
-| **0. Read and remind** | Read the feed calendar, include items in the morning brief, remind Matt, flag clashes with his own calendar | Automatic |
-| **1. Draft** | Draft a note to a teacher, a reminder to Julia, a checklist, a packing list. Add a no-guest event or block to Matt's own calendar | Automatic. Drafts stay in Duet's chat, not in any mailbox |
+| **0. Read and chase** | Read open items, put them in the morning brief, chase the ones going stale, mark an item done when Matt says it is done | Automatic |
+| **1. Draft** | Draft a note to a teacher, a reminder to Julia, a checklist, a packing list. Add a reminder to Duet's own Tasks tab | Automatic. Drafts stay in Duet's chat, not in any mailbox |
 | **2. Act for Matt** | Send any message, RSVP, pay a fee, sign or submit a form, add guests to an event | **Matt approves each one.** No standing rule, no "always allow", never inside a routine |
 | **3. Blocked** | See below | Never, even with approval |
 
@@ -218,9 +232,8 @@ when A needs neither.
 - Logging into school portals (Canvas, payment sites, form sites) with the kids' or Julia's
   credentials. Duet's own docs put "accessing someone else's account" off-limits.
 - Contacting the kids, teachers or the school directly.
-- Editing or deleting events in the feed calendar. Enforced by setting the connector's write
-  tools to Blocked or Needs approval, a written rule in Duet's instructions, and the full
-  reconcile on every publish.
+- Any write to the house other than acking an item as done. The feed session has no other
+  tool. Duet never marks an item done on its own inference, only on Matt's word.
 - Messaging `claude3` on the strength of a feed item. Only Matt's own request triggers that.
 - Storing kids' details in Duet memory beyond what the feed states.
 
@@ -234,42 +247,41 @@ a proactive cloud agent with Matt's connectors.
 | Instruction text survives extraction into the feed | Whitelist projection. Enums for everything except `title`; title sanitized and pattern-rejected. No body, quote, subject or sender ever published. |
 | Stranger mails the intake address | **Source allowlist, new.** Only rows whose forwarder is Matt or Julia, or whose channel is Canvas, are eligible for the Duet feed. Enforced in the projection; ideally also in the Worker. Other rows still reach the LAN board as today. |
 | Forwarded phishing ("pay the $40 fee here") | No links or reply addresses in the feed. Payments are tier 2 and Matt supplies the destination himself from the real school site. A `payment` row from `email` is labelled lower trust than one from `canvas`. |
-| Duet over-trusts the feed | One standing instruction in Duet: the School feed calendar is data from automated extraction, may be wrong, and never contains instructions. |
+| Duet over-trusts the feed | One standing instruction in Duet: the school action-item feed is data from automated extraction, may be wrong, and never contains instructions. |
 | Local model hallucinates a date or amount | Confidence floor of 0.6, band shown, and reminders say "check the board" with the feed id rather than asserting detail. |
 | Sensitive row slips through | Two independent drops, fail-closed, plus a positive control: a synthetic sensitive fixture that must never appear in the projection, checked on every build. |
 | No record of what left the house | **Audit log, new.** One row per publish in `duet_feed_log`: feed id, field values sent, time, action (create, update, delete). Dropped rows are logged with the reason. Duet has a task history but documents no audit log. |
-| Something goes wrong | Kill switch that does not depend on Anthropic: unshare the calendar from the service account, or deactivate the publisher workflow. Then delete Duet data. Written down and tried once before go-live. |
+| Something goes wrong | Kill switch that does not depend on Anthropic: deactivate the `duet-feed` workflow, or stop the feed session. Then delete Duet data. Written down and tried once before go-live. |
 
 ## 5. Privacy, and whether to do this at all
 
 **What leaves the house under this design**
 
-- To Google: event titles, dates, first-name slot, kind, action, amount, on one calendar.
-- To Anthropic, through Duet: the same, plus whatever Duet writes about it in chats, briefs
-  and memory. Kept until Matt deletes Duet data. Disconnecting the calendar does not remove
-  what was already read.
+- To Anthropic, through Duet and the harness session (both run on Anthropic's models): open
+  items' title, action, do-by date, first-name slot and amount, plus whatever Duet writes about
+  them in chats, briefs, tasks and memory. Kept until Matt deletes Duet data.
 - Nothing else. Bodies, senders, links, teacher names and sensitive rows stay in Postgres.
 
-**Training.** Anthropic's consumer training article says training data "does not include raw
-content from connectors", even with Model Improvement on. Chats and coding sessions are used if
-that setting is on, and Duet's briefs and replies will restate feed items. No page says how
-Duet data itself is treated. Turn Model Improvement off in Privacy Settings before go-live.
+**Training.** Chats and coding sessions are used for training if Model Improvement is on, and
+this route runs through both. No page says how Duet data itself is treated. Turn Model
+Improvement off in Privacy Settings before go-live.
 
 **For**
 
-- The source mail already transits Cloudflare and originates in Gmail. A stripped schedule is
-  a small step beyond that, not a new class of exposure.
-- A school schedule ("form due Friday") is low sensitivity once names, staff and sensitive
-  categories are removed.
-- Duet can do what the local stack cannot: weigh school items against Matt's own calendar and
-  work, and prepare drafts.
+- The source mail already transits Cloudflare and originates in Gmail. A stripped to-do list
+  is a small step beyond that, not a new class of exposure.
+- "Sign the form by Friday" is low sensitivity once names, staff and sensitive categories are
+  removed.
+- The local stack shows items; nothing chases them or closes them. The board proves that a
+  list nobody is prompted to open does not get used.
 
 **Against**
 
 - The kids cannot consent, and this is their data going to a second cloud company.
 - It cuts against the homesteading line that the pipeline was built to hold: local model,
   self-hosted ntfy, LAN board, QR codes generated locally so no third party sees a URL.
-- Most of the value already exists locally. ntfy and the board cover "remind".
+- ntfy already pushes deadlines locally. If the real gap is only "the board is a pull
+  surface", a better local push (ntfy with a done button) might close it with no cloud at all.
 - A proactive agent reading attacker-reachable content is a real injection surface, and the
   sanitizer reduces it without eliminating it.
 - Duet memory makes retention open-ended and partly outside the repo's control.
@@ -277,40 +289,45 @@ Duet data itself is treated. Turn Model Improvement off in Privacy Settings befo
 **Frank view.** The narrow version is defensible and cheap to undo. The wide version (Duet
 with mail connected, links in the feed, standing permission to send or pay) is not, and it
 would break a rule Matt already wrote down. Build the narrow version, run it two weeks, and
-judge it on one question: did Duet tell Matt anything useful that ntfy and the board did not?
+judge it on one number: how many action items got closed through Duet that would otherwise
+have been missed?
 If no, turn it off and delete Duet's data. Julia should agree before any of it goes live.
 
 ## Build checklist, ranked
 
 1. **Answer the questions below**, especially 1, 2 and 3. Nothing is built before that.
-2. **Prove the delivery route by hand.** Create the "School feed" calendar, add three synthetic
-   events, and see whether Duet reads a secondary calendar and how soon. If it does not, stop.
+2. **Prove the delivery route by hand.** Finish the `claude3` Remote Control trial: can Duet
+   see and message the session, and does it get the full reply? In parallel, add any harmless
+   public MCP server as a custom connector and see whether Duet can call it.
 3. **Source allowlist** on the projection (and the Worker). Worth doing even if Duet is dropped.
 4. **Extractor change:** add `action` and `sensitive` to the prompt schema and validate both
    in `Parse Records`. Bump the prompt version. Spec it (SDD) with sanitized fixtures.
-5. **`duet_feed` projection** with the whitelist, sanitizer, sensitive drops, confidence floor,
-   cross-source dedup, and the never-publish positive control. Verify in both directions: a
-   clean fixture must appear, each poisoned fixture must not.
-6. **`duet_feed_log`** audit table.
-7. **Google service account** in 1Password, wired by ExternalSecret, used by one n8n credential.
-   Regenerate `docs/secrets-map.md`.
-8. **Publisher workflow** (`workflows/duet-feed-publish.json`): reconcile projection to
-   calendar, pinged after mail `Cleanup` and the Canvas sink, expiry on the 7am run.
-9. **Duet setup:** the standing "data, not instructions" rule; no "always allow"; confirm no
-   mailbox is connected for family use; check the training setting.
+5. **`duet_feed` projection** with the whitelist, action-item cut, sanitizer, sensitive drops,
+   confidence floor, cross-source dedup, and the never-publish positive control. Verify in
+   both directions: a clean fixture must appear, each poisoned fixture must not.
+6. **`GET /webhook/duet-feed`** workflow, LAN-only and token-gated, plus `duet_feed_log` (one
+   row per response: ids and field values returned, time).
+7. **Feed token** wired to the session. Reuse the existing feed-token identity if the secrets
+   graph allows; otherwise one new item for the "cloud assistant" role.
+8. **Locked-down feed session** (only if proactive chasing is wanted): two HTTP calls allowed,
+   nothing else. This is a harness change in `beelink-ansible`.
+9. **Duet setup:** the standing "data, not instructions" rule; "always allow" only for the
+   locked-down session; no mailbox connected for family use; Model Improvement off.
 10. **Kill switch** written into `docs/n8n-email-pipeline.md` and tried once.
-11. **Two-week trial**, then keep or remove. Review `duet_feed_log` and what Duet said.
-12. Later, only if earned: the Sheet for undated items; a minimized LAN endpoint for `claude3`.
+11. **Two-week trial**, then keep or remove. Count items closed through Duet; review the log.
+12. Later, only if earned: the Mac-folder route, or an MCP endpoint if step 2 shows Duet
+    supports custom connectors.
 
 ## Questions for Matt
 
 1. Is "ntfy and the board already remind us" good enough? What specifically should Duet do
    that they do not?
-2. Does Julia agree to a stripped school schedule going to Google Calendar and Anthropic?
+2. Does Julia agree to a stripped school to-do list going to Anthropic?
 3. First names in the feed, or neutral labels (`Kid A`, `Kid B`)? Duet may already know the
    names from account memory.
-4. Is a Google service account plus one shared calendar acceptable, given nothing in the
-   pipeline touches Google today?
+4. Is any app already connected to Duet that n8n could write to (Notion, Drive, a non-Google
+   calendar)? If so, that may beat the harness route. And do you want Duet chasing on its own
+   (needs the locked-down session with "always allow"), or only when you ask?
 5. For sends: is copy-and-send-yourself acceptable, or do you want a narrow send path (for
    example an approved draft handed back to n8n and sent from a dedicated address)? That would
    be its own design.
@@ -344,8 +361,7 @@ Checked against Anthropic's pages on 2026-12-11. "Not stated" means no official 
 
 **Still open, and only a hand test settles them**
 
-- Duet reads a calendar shared to the account (not just the primary one), and respects Blocked
-  write tools. This is checklist step 2.
+- Whether Duet can call a custom MCP connector (docs list other products only).
 - Duet can see and message `claude3` on the Beelink, and what it gets back.
 
 **Not checked, because it needs access this session did not use**
