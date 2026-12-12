@@ -28,7 +28,7 @@ spec:
       containers:
         - name: unbound
           # Tag + digest (multi-arch index; arm64 entry verified). Renovate bumps both.
-          image: madnuttah/unbound:1.26.2-0@sha256:e122f1fb49f2499d2932cee74bb998c60e6141844485cd54fa3c6ad31ce131cb
+          image: madnuttah/unbound:1.26.3-0@sha256:27e9eb7abeb377fd76b9175e6b14bf9b5f62addb0fbba6c91b29f0f8b5307319
           env:
             # Used by the startupProbe's healthcheck.sh: resolve this
             # DNSSEC-signed domain through the local Unbound, not just
