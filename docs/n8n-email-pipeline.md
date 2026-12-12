@@ -422,6 +422,18 @@ activate `family-profile-api.json`, then seed `family_profile` (next section). T
 **Test:** `node clusters/pi-k3s/n8n/workflows/test/action-items.test.js --sql` (synthetic
 rows; `--sql` runs the workflow's real queries in a throwaway `postgres:16-alpine`).
 
+### Public Done link
+The LAN `/api/ack` only works at home or over Tailscale, and Tailscale on iOS fails on any Wi-Fi
+that is also `192.168.1.x`. So each Done button carries a token and posts to a public endpoint:
+
+- `Morning Rows` / `New Rows` mint one random 256-bit token per claimed item per parent into
+  `action_item_tokens (token, item_id, person, created_at)`.
+- The button POSTs `{"token": "..."}` to `https://n8n-hook.mtgibbs.dev/webhook/action-done`
+  (workflow `action-item-done.json`). The tunnel passes that exact path only.
+- A token can do one thing: insert `(item_id, person)` into `board_acks`. It cannot read
+  anything, toggle, or touch another item. Unknown or older than 45 days -> `{"ok": false}`.
+- A push without a token (older rows) falls back to the LAN `/api/ack`.
+
 ## Family context in extraction
 
 The extractor used to know only "kids: ronin, rory", so it could not tell whose school a
