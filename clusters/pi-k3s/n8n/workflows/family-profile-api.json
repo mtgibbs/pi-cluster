@@ -1,0 +1,127 @@
+{
+  "name": "Family Profile API",
+  "nodes": [
+    {
+      "id": "745A2D3E-874D-4B73-A1FF-870E70E5BB3B",
+      "name": "Profile Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "1BA90521-4D90-4894-BAF4-DC10C0D0A624",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "family-profile",
+        "responseMode": "responseNode",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "dgqc6ZiNll2avwOb",
+          "name": "Feed Token"
+        }
+      }
+    },
+    {
+      "id": "1D003890-4305-4876-9C27-0CB4F7E53E28",
+      "name": "Ensure Family Profile",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        0
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "CREATE TABLE IF NOT EXISTS family_profile (student TEXT PRIMARY KEY CHECK (student IN ('ronin','rory')), school TEXT, grade TEXT, senders TEXT[], activities TEXT[], updated_at TIMESTAMPTZ NOT NULL DEFAULT now());",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "5bzmWi2TWDCyypLQ",
+          "name": "intake-db"
+        }
+      }
+    },
+    {
+      "id": "AE4A1DAB-E977-403A-9188-C5FA8958CA6F",
+      "name": "Upsert Profile",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        480,
+        0
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH b AS (SELECT $1::jsonb AS j), up AS (INSERT INTO family_profile (student, school, grade, senders, activities) SELECT j->>'student', j->>'school', j->>'grade', CASE WHEN j ? 'senders' THEN ARRAY(SELECT jsonb_array_elements_text(j->'senders')) END, CASE WHEN j ? 'activities' THEN ARRAY(SELECT jsonb_array_elements_text(j->'activities')) END FROM b WHERE j->>'student' IN ('ronin','rory') ON CONFLICT (student) DO UPDATE SET school = COALESCE(EXCLUDED.school, family_profile.school), grade = COALESCE(EXCLUDED.grade, family_profile.grade), senders = COALESCE(EXCLUDED.senders, family_profile.senders), activities = COALESCE(EXCLUDED.activities, family_profile.activities), updated_at = now() RETURNING student, school, grade, senders, activities) SELECT student, school, grade, senders, activities FROM up UNION ALL SELECT student, school, grade, senders, activities FROM family_profile WHERE student NOT IN (SELECT student FROM up) ORDER BY student;",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify($('Profile Webhook').first().json.body || {}) }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "5bzmWi2TWDCyypLQ",
+          "name": "intake-db"
+        }
+      }
+    },
+    {
+      "id": "7E679765-8A9E-4086-9C4D-47C1086371B6",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "respondWith": "allIncomingItems",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Profile Webhook": {
+      "main": [
+        [
+          {
+            "node": "Ensure Family Profile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure Family Profile": {
+      "main": [
+        [
+          {
+            "node": "Upsert Profile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Profile": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
