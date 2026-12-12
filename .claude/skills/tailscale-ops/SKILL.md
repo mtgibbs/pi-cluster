@@ -86,6 +86,29 @@ For ad-blocking to work remotely:
 2.  **Override Local DNS**: Enabled.
 3.  **Use with Exit Node**: Enabled.
 
+### Tailnet DNS addresses (clash-proof)
+**Problem (found 2026-12-12):** with tailnet DNS on the Pi-holes' LAN IPs, an iPhone on any
+foreign Wi-Fi that is also `192.168.1.x` gets **no DNS**: iOS treats `.55/.56` as on-link and
+never sends them into the tunnel. macOS does route the /32s, so the laptop works in the same
+room. Cellular works. Symptom: "Tailscale is on, exit node on, nothing resolves".
+
+**Fix:** `clusters/pi-k3s/tailscale-config/pihole-tailnet.yaml` gives each Pi-hole a tailnet
+device (`pihole-ts-1`, `pihole-ts-2`) with a `100.x` address.
+
+Cutover — **only while on the home LAN** (it is the remote-access path):
+1. `tailscale status | grep pihole-ts` — note the two `100.x` IPs.
+2. From a tailnet device: `dig @<100.x> example.com` and `dig @<100.x> doubleclick.net`
+   (must answer, and must be blocked) for **both**, over UDP and `+tcp`.
+3. Tailscale admin -> DNS -> Nameservers: replace `192.168.1.55` / `.56` with the two
+   `100.x` IPs. Keep "Override local DNS" on.
+4. Phone on cellular, then on a `192.168.1.x` guest network: load a site.
+5. Rollback = put `.55` / `.56` back. The /32 routes are still advertised.
+
+Known limits: `*.lab.mtgibbs.dev` still resolves to `192.168.1.x`, so lab **sites** stay
+unreachable from an iPhone on a clashing Wi-Fi (DNS works, the connection does not). Pi-hole
+sees these queries from the proxy pod / node address, not the device, so per-device groups
+(the `adults` YouTube exemption) do not apply over the tailnet.
+
 ## Remote Ops (deploy / diagnose the lab from off-net)
 
 **The gap (learned 2026-06-04, fixed 2026-06-06):** member devices (laptop,
