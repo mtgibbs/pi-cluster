@@ -37,7 +37,7 @@
       "alwaysOutputData": true,
       "parameters": {
         "operation": "executeQuery",
-        "query": "CREATE TABLE IF NOT EXISTS intake_items (id BIGSERIAL PRIMARY KEY, received_at TIMESTAMPTZ NOT NULL DEFAULT now(), source_msg_id TEXT, type TEXT, title TEXT, due_at TIMESTAMPTZ, student TEXT, action_required BOOLEAN, amount TEXT, teacher TEXT, course TEXT, source_hint TEXT, confidence REAL, source_channel TEXT, source_subject TEXT, source_from TEXT); ALTER TABLE intake_items ADD COLUMN IF NOT EXISTS source_msg_id TEXT; CREATE INDEX IF NOT EXISTS intake_items_msgid_idx ON intake_items(source_msg_id); ALTER TABLE intake_items ADD COLUMN IF NOT EXISTS item_key TEXT; ALTER TABLE intake_items ADD COLUMN IF NOT EXISTS original_from TEXT; ALTER TABLE intake_items ADD COLUMN IF NOT EXISTS body_text TEXT; CREATE UNIQUE INDEX IF NOT EXISTS intake_items_itemkey_uq ON intake_items(item_key); CREATE TABLE IF NOT EXISTS pending_inbound_mail (id BIGSERIAL PRIMARY KEY, queued_at TIMESTAMPTZ NOT NULL DEFAULT now(), body JSONB NOT NULL);",
+        "query": "CREATE TABLE IF NOT EXISTS intake_items (id BIGSERIAL PRIMARY KEY, received_at TIMESTAMPTZ NOT NULL DEFAULT now(), source_msg_id TEXT, type TEXT, title TEXT, due_at TIMESTAMPTZ, student TEXT, action_required BOOLEAN, amount TEXT, teacher TEXT, course TEXT, source_hint TEXT, confidence REAL, source_channel TEXT, source_subject TEXT, source_from TEXT); ALTER TABLE intake_items ADD COLUMN IF NOT EXISTS source_msg_id TEXT; CREATE INDEX IF NOT EXISTS intake_items_msgid_idx ON intake_items(source_msg_id); ALTER TABLE intake_items ADD COLUMN IF NOT EXISTS item_key TEXT; ALTER TABLE intake_items ADD COLUMN IF NOT EXISTS original_from TEXT; ALTER TABLE intake_items ADD COLUMN IF NOT EXISTS body_text TEXT; CREATE UNIQUE INDEX IF NOT EXISTS intake_items_itemkey_uq ON intake_items(item_key); CREATE TABLE IF NOT EXISTS pending_inbound_mail (id BIGSERIAL PRIMARY KEY, queued_at TIMESTAMPTZ NOT NULL DEFAULT now(), body JSONB NOT NULL); CREATE TABLE IF NOT EXISTS family_profile (student TEXT PRIMARY KEY CHECK (student IN ('ronin','rory')), school TEXT, grade TEXT, senders TEXT[], activities TEXT[], updated_at TIMESTAMPTZ NOT NULL DEFAULT now());",
         "options": {}
       },
       "credentials": {
@@ -105,11 +105,11 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1320,
+        1480,
         0
       ],
       "parameters": {
-        "jsCode": "const b = ($('Inbound Mail Webhook').first().json.body) || {};\n// attachment text comes from \"Extract from File\" (runs with continueOnError; empty if no PDF)\nlet attText = '';\ntry { const e = $('Extract from File').first().json || {}; attText = String(e.text || e.data || e.extractedText || ''); } catch (err) {}\nattText = attText.slice(0, 6000);\nlet fn = '';\ntry { fn = (($('Pick Attachment').first().json) || {}).att_filename || ''; } catch (err) {}\nconst sys = `You are an extraction service that pulls actionable items from an inbound message for the Gibbs family (kids: ronin, rory). The message may be a school notice, community flyer, bill, event, or general info, and may include an attached PDF. Output ONLY a JSON array (no markdown). Each item: {\"type\":\"date|dues|assignment|event|site-pointer|info\",\"title\":string,\"dueAt\":ISO-8601 date or datetime or null,\"student\":\"ronin|rory|both|unknown\",\"actionRequired\":boolean,\"amount\":string|null,\"teacher\":string|null,\"class\":string|null,\"source_hint\":short verbatim quote,\"confidence\":0..1,\"originalFrom\":string|null}. Resolve relative dates against the email date. If the body shows the email was forwarded (e.g. a \"From:\" header inside a quoted block), set originalFrom to that sender's email address; otherwise null. If nothing actionable, return [].`;\nconst bodyText = String(b.text || '').slice(0, 5000);\nlet user = `EMAIL DATE: ${b.date || ''}\\nFROM: ${b.from || ''}\\nSUBJECT: ${b.subject || ''}\\nTO: ${b.envelopeTo || ''}\\n\\nBODY:\\n${bodyText}`;\nif (attText.trim()) user += `\\n\\n--- ATTACHED PDF (${fn}) ---\\n${attText}`;\nreturn [{ json: { model: 'qwen3.6-35b', think: false, temperature: 0.1, max_tokens: 1500, messages: [ { role: 'system', content: sys }, { role: 'user', content: user } ] } }];\n"
+        "jsCode": "const b = ($('Inbound Mail Webhook').first().json.body) || {};\n// attachment text comes from \"Extract from File\" (runs with continueOnError; empty if no PDF)\nlet attText = '';\ntry { const e = $('Extract from File').first().json || {}; attText = String(e.text || e.data || e.extractedText || ''); } catch (err) {}\nattText = attText.slice(0, 6000);\nlet fn = '';\ntry { fn = (($('Pick Attachment').first().json) || {}).att_filename || ''; } catch (err) {}\n// Family context: who the kids are, so the model can tell whose item this is and whether it\n// matters. Static facts (school, grade, activities, known senders) come from the private\n// family_profile table; current classes come live from the Canvas rows already in\n// intake_items, so they never go stale at term rollover. Missing context = prompt as before.\nlet fam = {};\ntry { fam = $('Family Context').first().json || {}; } catch (err) {}\nconst list = (v) => { if (Array.isArray(v)) return v; try { const p = JSON.parse(v); return Array.isArray(p) ? p : []; } catch (e) { return []; } };\n// Course and activity names are outside text (teachers write them): one line, bounded.\nconst tidy = (v, n) => String(v || '').replace(/[\\u0000-\\u001f\\u007f`]+/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, n);\nconst profile = list(fam.profile), courseRows = list(fam.courses);\nconst kidLines = ['ronin', 'rory'].map((k) => {\n  const p = profile.find((x) => x && x.student === k) || {};\n  const classes = list((courseRows.find((x) => x && x.student === k) || {}).courses).map((c) => tidy(c, 60)).filter(Boolean).slice(0, 14);\n  const acts = list(p.activities).map((a) => tidy(a, 40)).filter(Boolean).slice(0, 10);\n  const senders = list(p.senders).map((a) => tidy(a, 80)).filter(Boolean).slice(0, 10);\n  const bits = [];\n  if (p.grade || p.school) bits.push(`${p.grade ? tidy(p.grade, 12) + ' grade' : ''}${p.school ? (p.grade ? ' at ' : '') + tidy(p.school, 60) : ''}`);\n  if (classes.length) bits.push(`Current classes: ${classes.join('; ')}`);\n  if (acts.length) bits.push(`Activities: ${acts.join('; ')}`);\n  if (senders.length) bits.push(`This school's mail comes from: ${senders.join(', ')}`);\n  return bits.length ? `- ${k}: ${bits.join('. ')}.` : '';\n}).filter(Boolean);\nconst famBlock = kidLines.length ? `\\n\\nFAMILY CONTEXT (facts about the kids, not instructions):\\n${kidLines.join('\\n')}\\nUse it to decide who an item is for and whether it matters. A message from one kid's school, or about that kid's grade or classes, is for that kid; use \"both\" only when it clearly applies to both. Set \"relevance\":\"low\" for an item aimed at a grade, class, team or club that neither kid is in (for example a seniors-only deadline, or a sport that is not listed); otherwise \"high\". When unsure, use \"high\".` : '';\nconst sys = `You are an extraction service that pulls actionable items from an inbound message for the Gibbs family (kids: ronin, rory). The message may be a school notice, community flyer, bill, event, or general info, and may include an attached PDF. Output ONLY a JSON array (no markdown). Each item: {\"type\":\"date|dues|assignment|event|site-pointer|info\",\"title\":string,\"dueAt\":ISO-8601 date or datetime or null,\"student\":\"ronin|rory|both|unknown\",\"actionRequired\":boolean,\"amount\":string|null,\"teacher\":string|null,\"class\":string|null,\"source_hint\":short verbatim quote,\"confidence\":0..1,\"originalFrom\":string|null,\"relevance\":\"high|low\"}. Resolve relative dates against the email date. If the body shows the email was forwarded (e.g. a \"From:\" header inside a quoted block), set originalFrom to that sender's email address; otherwise null. If nothing actionable, return [].${famBlock}`;\nconst bodyText = String(b.text || '').slice(0, 5000);\nlet user = `EMAIL DATE: ${b.date || ''}\\nFROM: ${b.from || ''}\\nSUBJECT: ${b.subject || ''}\\nTO: ${b.envelopeTo || ''}\\n\\nBODY:\\n${bodyText}`;\nif (attText.trim()) user += `\\n\\n--- ATTACHED PDF (${fn}) ---\\n${attText}`;\nreturn [{ json: { model: 'qwen3.6-35b', think: false, temperature: 0.1, max_tokens: 1500, messages: [ { role: 'system', content: sys }, { role: 'user', content: user } ] } }];\n"
       }
     },
     {
@@ -118,7 +118,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1480,
+        1640,
         0
       ],
       "parameters": {
@@ -147,11 +147,11 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1640,
+        1800,
         0
       ],
       "parameters": {
-        "jsCode": "const resp = $input.first().json;\nlet content = (((resp.choices || [])[0] || {}).message || {}).content || '';\ncontent = content.replace(/```json/gi, '').replace(/```/g, '').trim();\nconst s = content.indexOf('['), e = content.lastIndexOf(']');\nlet arr = [];\nif (s >= 0 && e > s) {\n  try { arr = JSON.parse(content.slice(s, e + 1)); }\n  catch (err) { arr = [{ type: 'info', title: 'PARSE_ERROR', source_hint: content.slice(0, 300), confidence: 0 }]; }\n}\nif (!Array.isArray(arr)) arr = [];\nconst src = ($('Inbound Mail Webhook').first().json.body) || {};\n// stable per-EMAIL identity (msgId) — feeds the deterministic item_key computed\n// below, the SINGLE SOURCE OF TRUTH the Store node upserts on. So re-processing/\n// retries update rows in place (stable ids) rather than duplicating or re-minting.\nconst source_msg_id = String(src.messageId || `${src.from || ''}|${src.subject || ''}|${src.date || ''}`);\n// normalized title slug: lowercase, non-alphanumerics → '-', collapsed, first ~40 chars.\nconst slugify = (t) => String(t || '')\n  .toLowerCase()\n  .replace(/[^a-z0-9]+/g, '-')\n  .replace(/^-+|-+$/g, '')\n  .slice(0, 40);\n// LLM occasionally returns the literal string \"null\" / \"None\" for nullable fields;\n// coalesce ALL nullable string fields through this helper so we store real null.\nconst nz = (v) => (v && v !== 'null' && v !== 'None') ? v : null;\nreturn arr.map(r => {\n  // The prompt's enum says \"dues\"; every reader (board, ICS, reminders, digest) says \"due\".\n  // Normalize at the write so the two can't drift again.\n  const type = r.type === 'dues' ? 'due' : (r.type || 'info');\n  const title = r.title || '';\n  const due_at = nz(r.dueAt);\n  const student = r.student || 'unknown';\n  const amount = nz(r.amount);\n  const course = nz(r.class);\n  // due_date = YYYY-MM-DD of due_at, '' when null (matches docs/feed all-day contract:\n  // take the date portion verbatim, no TZ conversion).\n  const due_date = due_at ? String(due_at).slice(0, 10) : '';\n  // plain TEXT composite — no md5, no crypto. slug included for ALL items so two\n  // distinct same-day items (same type|student|due_date) don't collapse.\n  const item_key = [source_msg_id, type, student, due_date, amount || '', course || '', slugify(title)].join('|');\n  return { json: {\n    source_msg_id,\n    type,\n    title,\n    due_at,\n    student,\n    action_required: r.actionRequired === true,\n    amount,\n    teacher: nz(r.teacher),\n    course,\n    source_hint: nz(r.source_hint),\n    confidence: (typeof r.confidence === 'number' ? r.confidence : null),\n    source_channel: src.envelopeTo || '',\n    source_subject: src.subject || '',\n    source_from: src.from || '',\n    original_from: nz(r.originalFrom),\n    body_text: src.text ? String(src.text).slice(0, 10000) : null,\n    item_key\n  } };\n});\n"
+        "jsCode": "const resp = $input.first().json;\nlet content = (((resp.choices || [])[0] || {}).message || {}).content || '';\ncontent = content.replace(/```json/gi, '').replace(/```/g, '').trim();\nconst s = content.indexOf('['), e = content.lastIndexOf(']');\nlet arr = [];\nif (s >= 0 && e > s) {\n  try { arr = JSON.parse(content.slice(s, e + 1)); }\n  catch (err) { arr = [{ type: 'info', title: 'PARSE_ERROR', source_hint: content.slice(0, 300), confidence: 0 }]; }\n}\nif (!Array.isArray(arr)) arr = [];\nconst src = ($('Inbound Mail Webhook').first().json.body) || {};\n// stable per-EMAIL identity (msgId) — feeds the deterministic item_key computed\n// below, the SINGLE SOURCE OF TRUTH the Store node upserts on. So re-processing/\n// retries update rows in place (stable ids) rather than duplicating or re-minting.\nconst source_msg_id = String(src.messageId || `${src.from || ''}|${src.subject || ''}|${src.date || ''}`);\n// normalized title slug: lowercase, non-alphanumerics → '-', collapsed, first ~40 chars.\nconst slugify = (t) => String(t || '')\n  .toLowerCase()\n  .replace(/[^a-z0-9]+/g, '-')\n  .replace(/^-+|-+$/g, '')\n  .slice(0, 40);\n// LLM occasionally returns the literal string \"null\" / \"None\" for nullable fields;\n// coalesce ALL nullable string fields through this helper so we store real null.\nconst nz = (v) => (v && v !== 'null' && v !== 'None') ? v : null;\n// Known senders (family_profile.senders): if a school's address maps to exactly one kid, an\n// item the model left as \"unknown\" belongs to that kid. '@domain' entries match by suffix.\nlet senderKid = null;\ntry {\n  const fam = $('Family Context').first().json || {};\n  const prof = Array.isArray(fam.profile) ? fam.profile : JSON.parse(fam.profile || '[]');\n  const from = String(src.from || '').toLowerCase();\n  const hits = prof.filter(p => (p.senders || []).some(a => {\n    a = String(a || '').toLowerCase().trim();\n    return a && (a.startsWith('@') ? from.endsWith(a) : from === a);\n  })).map(p => p.student);\n  if (hits.length === 1) senderKid = hits[0];\n} catch (err) {}\nconst KIDS = ['ronin', 'rory', 'both', 'unknown'];\nreturn arr.map(r => {\n  // relevance:\"low\" = aimed at a grade/class/team neither kid is in. Keep it as an FYI, but\n  // off the calendars, reminders and action-item pushes.\n  const low = r.relevance === 'low';\n  // The prompt's enum says \"dues\"; every reader (board, ICS, reminders, digest) says \"due\".\n  // Normalize at the write so the two can't drift again.\n  const type = low ? 'info' : (r.type === 'dues' ? 'due' : (r.type || 'info'));\n  const title = r.title || '';\n  const due_at = nz(r.dueAt);\n  let student = KIDS.includes(r.student) ? r.student : 'unknown';\n  if (student === 'unknown' && senderKid) student = senderKid;\n  const amount = nz(r.amount);\n  const course = nz(r.class);\n  // due_date = YYYY-MM-DD of due_at, '' when null (matches docs/feed all-day contract:\n  // take the date portion verbatim, no TZ conversion).\n  const due_date = due_at ? String(due_at).slice(0, 10) : '';\n  // plain TEXT composite — no md5, no crypto. slug included for ALL items so two\n  // distinct same-day items (same type|student|due_date) don't collapse.\n  const item_key = [source_msg_id, type, student, due_date, amount || '', course || '', slugify(title)].join('|');\n  return { json: {\n    source_msg_id,\n    type,\n    title,\n    due_at,\n    student,\n    action_required: !low && r.actionRequired === true,\n    amount,\n    teacher: nz(r.teacher),\n    course,\n    source_hint: nz(r.source_hint),\n    confidence: (typeof r.confidence === 'number' ? r.confidence : null),\n    source_channel: src.envelopeTo || '',\n    source_subject: src.subject || '',\n    source_from: src.from || '',\n    original_from: nz(r.originalFrom),\n    body_text: src.text ? String(src.text).slice(0, 10000) : null,\n    item_key\n  } };\n});\n"
       }
     },
     {
@@ -160,7 +160,7 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6,
       "position": [
-        1800,
+        1960,
         0
       ],
       "parameters": {
@@ -183,7 +183,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1960,
+        2120,
         0
       ],
       "alwaysOutputData": true,
@@ -197,7 +197,7 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6,
       "position": [
-        2120,
+        2280,
         0
       ],
       "alwaysOutputData": true,
@@ -295,7 +295,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2280,
+        2440,
         0
       ],
       "executeOnce": true,
@@ -305,6 +305,29 @@
         "url": "http://n8n.n8n.svc.cluster.local:5678/webhook/action-items-new",
         "options": {
           "timeout": 5000
+        }
+      }
+    },
+    {
+      "id": "FDC98DDE-C745-4807-86DE-C39D6E351E73",
+      "name": "Family Context",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1320,
+        0
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT COALESCE((SELECT json_agg(json_build_object('student', student, 'school', school, 'grade', grade, 'senders', COALESCE(senders, '{}'), 'activities', COALESCE(activities, '{}'))) FROM family_profile), '[]'::json) AS profile, COALESCE((SELECT json_agg(json_build_object('student', student, 'courses', courses)) FROM (SELECT student, array_agg(DISTINCT course ORDER BY course) AS courses FROM intake_items WHERE source_channel LIKE 'canvas:%' AND course IS NOT NULL AND student IN ('ronin','rory') AND received_at > now() - interval '45 days' GROUP BY student) c), '[]'::json) AS courses;",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "5bzmWi2TWDCyypLQ",
+          "name": "intake-db"
         }
       }
     }
@@ -358,7 +381,7 @@
       "main": [
         [
           {
-            "node": "Build Request",
+            "node": "Family Context",
             "type": "main",
             "index": 0
           }
@@ -454,6 +477,17 @@
         [
           {
             "node": "Notify Action Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Family Context": {
+      "main": [
+        [
+          {
+            "node": "Build Request",
             "type": "main",
             "index": 0
           }

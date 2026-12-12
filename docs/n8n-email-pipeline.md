@@ -390,11 +390,50 @@ kids' job and are left out; `missing` work is reported as a count per kid.
 
 **Deploy** (workflows are not Flux-managed, see section I): merge, let Flux roll ntfy (new
 ACL line), then via the n8n API create `action-items-ntfy.json` and activate it, and update
-`inbound-mail`, `ack-api`, `reminders-ntfy` and `calendar-ics` from their JSON. Test with
+`inbound-mail`, `ack-api`, `reminders-ntfy` and `calendar-ics` from their JSON, create and
+activate `family-profile-api.json`, then seed `family_profile` (next section). Test with
 `GET /webhook/action-items-now`.
 
 **Test:** `node clusters/pi-k3s/n8n/workflows/test/action-items.test.js --sql` (synthetic
 rows; `--sql` runs the workflow's real queries in a throwaway `postgres:16-alpine`).
+
+## Family context in extraction
+
+The extractor used to know only "kids: ronin, rory", so it could not tell whose school a
+newsletter came from, or that a seniors-only deadline does not matter. `inbound-mail` now runs
+a `Family Context` query before `Build Request` and puts the result in the system prompt:
+
+| What | Where it comes from |
+|---|---|
+| Current classes per kid | **Live from Canvas**: distinct `course` on that kid's `canvas:*` rows received in the last 45 days. Nothing to maintain; it follows term rollover. |
+| School, grade, activities, known sender addresses | The **`family_profile`** table (one row per kid) in n8n's Postgres. |
+
+**The profile is data, not config, and is deliberately not in this repo** (it is public; a
+kid's name, school and grade together do not belong in it). It is covered by the weekly
+`pg_dump`. Set or change it through the token-gated, LAN-only `Family Profile API`
+(`workflows/family-profile-api.json`):
+
+```bash
+TOK=$(op read op://pi-cluster/n8n-automation/feed-token)
+curl -s -X POST https://n8n.lab.mtgibbs.dev/webhook/family-profile -H "X-Feed-Token: $TOK" \
+  -H 'content-type: application/json' \
+  -d '{"student":"ronin","school":"<school>","grade":"9th","senders":["<newsletter address>","@<school domain>"],"activities":["<club or sport>"]}'
+```
+
+A field left out is kept; the response is the whole table. `senders` entries match the
+envelope sender exactly, or by suffix when they start with `@`. **Bump `grade` each August.**
+
+What the context changes:
+
+- **Who it is for.** The model is told each kid's school, grade and classes. If it still says
+  `unknown` and the sender is listed for exactly one kid, `Parse Records` assigns that kid.
+- **Whether it matters.** New output field `relevance: high|low`. `low` (aimed at a grade,
+  class, team or club neither kid is in) is stored as `info` with `action_required` false, so
+  it stays visible on the board but off the calendars, reminders and action-item pushes.
+- **Fails open.** No profile, no Canvas rows, or a failed query all give the old prompt.
+  Course names are teacher-written text, so they are flattened to one line and capped.
+
+**Test:** `node clusters/pi-k3s/n8n/workflows/test/family-context.test.js --sql`.
 
 ### `dues` vs `due` (fixed 2026-12-11)
 

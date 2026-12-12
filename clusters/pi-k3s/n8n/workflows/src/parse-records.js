@@ -22,13 +22,31 @@ const slugify = (t) => String(t || '')
 // LLM occasionally returns the literal string "null" / "None" for nullable fields;
 // coalesce ALL nullable string fields through this helper so we store real null.
 const nz = (v) => (v && v !== 'null' && v !== 'None') ? v : null;
+// Known senders (family_profile.senders): if a school's address maps to exactly one kid, an
+// item the model left as "unknown" belongs to that kid. '@domain' entries match by suffix.
+let senderKid = null;
+try {
+  const fam = $('Family Context').first().json || {};
+  const prof = Array.isArray(fam.profile) ? fam.profile : JSON.parse(fam.profile || '[]');
+  const from = String(src.from || '').toLowerCase();
+  const hits = prof.filter(p => (p.senders || []).some(a => {
+    a = String(a || '').toLowerCase().trim();
+    return a && (a.startsWith('@') ? from.endsWith(a) : from === a);
+  })).map(p => p.student);
+  if (hits.length === 1) senderKid = hits[0];
+} catch (err) {}
+const KIDS = ['ronin', 'rory', 'both', 'unknown'];
 return arr.map(r => {
+  // relevance:"low" = aimed at a grade/class/team neither kid is in. Keep it as an FYI, but
+  // off the calendars, reminders and action-item pushes.
+  const low = r.relevance === 'low';
   // The prompt's enum says "dues"; every reader (board, ICS, reminders, digest) says "due".
   // Normalize at the write so the two can't drift again.
-  const type = r.type === 'dues' ? 'due' : (r.type || 'info');
+  const type = low ? 'info' : (r.type === 'dues' ? 'due' : (r.type || 'info'));
   const title = r.title || '';
   const due_at = nz(r.dueAt);
-  const student = r.student || 'unknown';
+  let student = KIDS.includes(r.student) ? r.student : 'unknown';
+  if (student === 'unknown' && senderKid) student = senderKid;
   const amount = nz(r.amount);
   const course = nz(r.class);
   // due_date = YYYY-MM-DD of due_at, '' when null (matches docs/feed all-day contract:
@@ -43,7 +61,7 @@ return arr.map(r => {
     title,
     due_at,
     student,
-    action_required: r.actionRequired === true,
+    action_required: !low && r.actionRequired === true,
     amount,
     teacher: nz(r.teacher),
     course,
