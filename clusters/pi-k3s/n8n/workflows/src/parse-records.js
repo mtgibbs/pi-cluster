@@ -46,6 +46,9 @@ return arr.map(r => {
   const type = low ? 'info' : (r.type === 'dues' ? 'due' : (r.type || 'info'));
   const title = r.title || '';
   let due_at = nz(r.dueAt);
+  // Small models sometimes put words in dueAt ("White", "2026"). Anything that is not a
+  // real YYYY-MM-DD[...] date is dropped rather than failing the whole email at Store.
+  if (due_at && !(/^\d{4}-\d{2}-\d{2}/.test(String(due_at)) && !isNaN(Date.parse(String(due_at))))) due_at = null;
   // Year rollover: a December email saying "January 8" means next January, and small
   // models often keep the email's year. A due date more than 300 days BEFORE the email is
   // taken as that slip and moved forward one year.
@@ -80,7 +83,7 @@ return arr.map(r => {
     source_subject: src.subject || '',
     source_from: src.from || '',
     original_from: nz(r.originalFrom),
-    body_text: src.text ? String(src.text).slice(0, 10000) : null,
+    body_text: src.text ? String(src.text).replace(/\u0000/g, '').slice(0, 10000) : null,
     item_key
   } };
 });
