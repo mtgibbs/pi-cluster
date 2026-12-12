@@ -49,7 +49,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT 'Ronin' AS calname, type,title,due_at,amount,source_hint,source_subject,source_msg_id FROM intake_items WHERE type IN ('event','due') AND student IN ('ronin','both') ORDER BY due_at;",
+        "query": "SELECT 'Ronin' AS calname, CASE WHEN type = 'dues' THEN 'due' ELSE type END AS type,title,due_at,amount,source_hint,source_subject,source_msg_id FROM intake_items WHERE type IN ('event','due','dues') AND student IN ('ronin','both') ORDER BY due_at;",
         "options": {}
       },
       "credentials": {
@@ -70,7 +70,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT 'Rory' AS calname, type,title,due_at,amount,source_hint,source_subject,source_msg_id FROM intake_items WHERE type IN ('event','due') AND student IN ('rory','both') ORDER BY due_at;",
+        "query": "SELECT 'Rory' AS calname, CASE WHEN type = 'dues' THEN 'due' ELSE type END AS type,title,due_at,amount,source_hint,source_subject,source_msg_id FROM intake_items WHERE type IN ('event','due','dues') AND student IN ('rory','both') ORDER BY due_at;",
         "options": {}
       },
       "credentials": {
