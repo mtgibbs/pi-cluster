@@ -23,7 +23,9 @@ const slugify = (t) => String(t || '')
 // coalesce ALL nullable string fields through this helper so we store real null.
 const nz = (v) => (v && v !== 'null' && v !== 'None') ? v : null;
 return arr.map(r => {
-  const type = r.type || 'info';
+  // The prompt's enum says "dues"; every reader (board, ICS, reminders, digest) says "due".
+  // Normalize at the write so the two can't drift again.
+  const type = r.type === 'dues' ? 'due' : (r.type || 'info');
   const title = r.title || '';
   const due_at = nz(r.dueAt);
   const student = r.student || 'unknown';

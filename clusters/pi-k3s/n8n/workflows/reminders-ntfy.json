@@ -50,7 +50,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT 'Ronin' AS kid_label, 'deadlines-ronin' AS topic, type,title,due_at,amount FROM intake_items WHERE type IN ('event','due') AND student IN ('ronin','both') AND due_at >= now() AND due_at <= now() + interval '48 hours' ORDER BY due_at;",
+        "query": "SELECT 'Ronin' AS kid_label, 'deadlines-ronin' AS topic, CASE WHEN type = 'dues' THEN 'due' ELSE type END AS type,title,due_at,amount FROM intake_items WHERE type IN ('event','due','dues') AND student IN ('ronin','both') AND (due_at AT TIME ZONE 'UTC')::date BETWEEN (now() AT TIME ZONE 'America/New_York')::date AND (now() AT TIME ZONE 'America/New_York')::date + 2 ORDER BY due_at;",
         "options": {}
       },
       "credentials": {
@@ -71,7 +71,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT 'Rory' AS kid_label, 'deadlines-rory' AS topic, type,title,due_at,amount FROM intake_items WHERE type IN ('event','due') AND student IN ('rory','both') AND due_at >= now() AND due_at <= now() + interval '48 hours' ORDER BY due_at;",
+        "query": "SELECT 'Rory' AS kid_label, 'deadlines-rory' AS topic, CASE WHEN type = 'dues' THEN 'due' ELSE type END AS type,title,due_at,amount FROM intake_items WHERE type IN ('event','due','dues') AND student IN ('rory','both') AND (due_at AT TIME ZONE 'UTC')::date BETWEEN (now() AT TIME ZONE 'America/New_York')::date AND (now() AT TIME ZONE 'America/New_York')::date + 2 ORDER BY due_at;",
         "options": {}
       },
       "credentials": {

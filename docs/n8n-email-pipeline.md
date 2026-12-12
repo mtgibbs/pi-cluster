@@ -352,6 +352,60 @@ components to avoid the UTC-midnight shift.
 `family` / (op://pi-cluster/ntfy/family-password). ntfy seed: postStart hook (CLI can't
 create auth.db; server must start first).
 
+## Parents' action items (ntfy)
+
+Workflow `Action Items (ntfy)` (`workflows/action-items-ntfy.json`, code in
+`src/action-items-push.js`). The kid topics above push *dates*; this pushes **things a parent
+has to do**, and lets you close them from the notification.
+
+**An open action item** is a row with `action_required`, type `due`/`date`/`event`/`missing`,
+not acked by `matt` or `julia`, and still current: due from 2 days ago to 7 days out, or
+undated and under 14 days old. Kid-only acks do not close it. Canvas `assignment` rows are the
+kids' job and are left out; `missing` work is reported as a count per kid.
+
+| Trigger | What is sent |
+|---|---|
+| A mail is ingested (`inbound-mail` → `Notify Action Items` → `POST /webhook/action-items-new`) | One push per **new** open item, with a **Done** button. Each item is pushed as "new" once, ever. |
+| Daily 7am ET, or `GET https://n8n.lab.mtgibbs.dev/webhook/action-items-now` | One digest of everything open (max 12 lines), plus a high-priority push with **Done** for each item overdue, due today or due tomorrow (max 5, once a day). Nothing open = no push. |
+
+- **Topics:** `actions-matt` and `actions-julia`, both always published (the same `family`
+  login, ACL `actions-*`). One per parent so **Done** can ack as that person; either parent's
+  ack closes the item for both.
+- **Done** makes the phone `POST https://board.lab.mtgibbs.dev/api/ack` with
+  `{item_id, person, seen: true}`. The board's nginx injects the feed token, so the push
+  carries no secret. **It only works on home Wi-Fi or Tailscale**; elsewhere the tap fails and
+  the item stays open. `seen: true` *sets* the ack (a second tap cannot re-open it); without
+  `seen` the endpoint still toggles, which is what the board uses.
+- **State:** `action_item_pushes (item_id, kind, day)` records what was sent, so re-extraction,
+  retries and a second 7am run do not repeat a push. Rows are claimed before the send, so a
+  failed publish is not retried; the next morning's digest still lists the item.
+- **Both webhooks are LAN-only and unauthenticated**, like the drain: they are idempotent and
+  return nothing. Never rename one to start with `inbound-mail` (the public tunnel passes that
+  prefix).
+- **Canvas items** are not pushed on arrival (the poller workflow is not in this repo to hook);
+  they appear in the 7am digest.
+
+**Subscribe (per parent phone):** ntfy app → server `https://ntfy.mtgibbs.dev`, topic
+`actions-matt` or `actions-julia`, login `family`.
+
+**Deploy** (workflows are not Flux-managed, see section I): merge, let Flux roll ntfy (new
+ACL line), then via the n8n API create `action-items-ntfy.json` and activate it, and update
+`inbound-mail`, `ack-api`, `reminders-ntfy` and `calendar-ics` from their JSON. Test with
+`GET /webhook/action-items-now`.
+
+**Test:** `node clusters/pi-k3s/n8n/workflows/test/action-items.test.js --sql` (synthetic
+rows; `--sql` runs the workflow's real queries in a throwaway `postgres:16-alpine`).
+
+### `dues` vs `due` (fixed 2026-12-11)
+
+The extraction prompt's type enum says `dues`; the board, calendars, reminders and digest all
+filter on `due`. So fee and form deadlines from mail were stored under a type nothing read.
+`Parse Records` now stores `due`, and the reminder and calendar queries accept both spellings
+so rows already in the table show up. The reminder window also compared `due_at >= now()`,
+which dropped every all-day item due *today* (stored at 00:00Z, already in the past at 7am);
+it now compares dates. *Not confirmed against the live table* — run
+`SELECT type, count(*) FROM intake_items GROUP BY type;` to see how many rows were affected.
+
 ## Remaining work
 
 1. ✅ ~~Storage~~ · ✅ ~~Read API~~ (`/webhook/feed`) · ✅ ~~Per-kid calendars~~ (dynamic ICS) · ✅ ~~PDF attachment extraction~~ · ✅ ~~ntfy push reminders~~.

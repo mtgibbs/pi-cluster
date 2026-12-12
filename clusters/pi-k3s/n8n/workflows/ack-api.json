@@ -61,9 +61,9 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "WITH del AS (DELETE FROM board_acks WHERE item_id = $1::bigint AND person = $2::text RETURNING person), ins AS (INSERT INTO board_acks (item_id, person) SELECT $1::bigint, $2::text WHERE NOT EXISTS (SELECT 1 FROM del) RETURNING person) SELECT $1::bigint AS item_id, $2::text AS person, EXISTS (SELECT 1 FROM ins) AS seen;",
+        "query": "WITH del AS (DELETE FROM board_acks WHERE item_id = $1::bigint AND person = $2::text AND $3::text <> 'true' RETURNING person), ins AS (INSERT INTO board_acks (item_id, person) SELECT $1::bigint, $2::text WHERE NOT EXISTS (SELECT 1 FROM del) ON CONFLICT (item_id, person) DO NOTHING RETURNING person) SELECT $1::bigint AS item_id, $2::text AS person, ($3::text = 'true' OR EXISTS (SELECT 1 FROM ins)) AS seen;",
         "options": {
-          "queryReplacement": "={{ $('Ack Webhook').first().json.body.item_id }},={{ $('Ack Webhook').first().json.body.person }}"
+          "queryReplacement": "={{ $('Ack Webhook').first().json.body.item_id }},={{ $('Ack Webhook').first().json.body.person }},={{ $('Ack Webhook').first().json.body.seen === true ? 'true' : 'false' }}"
         }
       },
       "credentials": {

@@ -1,0 +1,332 @@
+{
+  "name": "Action Items (ntfy)",
+  "nodes": [
+    {
+      "id": "0A219A1C-3E11-4F07-813A-53A86DF1EF7C",
+      "name": "Daily 7am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -200
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "EB6C04E0-6CBA-40F1-831C-1614FBC417F6",
+      "name": "Send Now",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        -40
+      ],
+      "webhookId": "943ABDF3-37BF-472A-AB2A-B5464E0B0F6E",
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "action-items-now",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "B3D66809-D16C-46EE-89C9-783C66BD409E",
+      "name": "New Items",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "webhookId": "C3A91FB5-9196-4E4C-9C08-3A805151C905",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "action-items-new",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "04727289-D924-44F9-90BC-B24247FF344A",
+      "name": "Ensure Tables (morning)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        -120
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "CREATE TABLE IF NOT EXISTS board_acks (item_id BIGINT NOT NULL, person TEXT NOT NULL CHECK (person IN ('julia','matt','ronin','rory')), seen_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (item_id, person)); CREATE TABLE IF NOT EXISTS action_item_pushes (item_id BIGINT NOT NULL, kind TEXT NOT NULL, day DATE NOT NULL, pushed_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (item_id, kind, day));",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "5bzmWi2TWDCyypLQ",
+          "name": "intake-db"
+        }
+      }
+    },
+    {
+      "id": "9E475F64-A1B8-4E2A-9401-9FBBFFB0D988",
+      "name": "Morning Rows",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        480,
+        -120
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH open AS (SELECT i.id, CASE WHEN i.type = 'dues' THEN 'due' ELSE i.type END AS type, i.title, i.student, i.amount, i.due_at, to_char(i.due_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI') AS due_local, ((i.due_at AT TIME ZONE 'UTC')::date)::text AS due_day, t.today::text AS today, ((i.due_at AT TIME ZONE 'UTC')::date - t.today) AS days_out FROM intake_items i CROSS JOIN (SELECT (now() AT TIME ZONE 'America/New_York')::date AS today) t WHERE i.action_required AND i.type IN ('due','dues','date','event','missing') AND NOT EXISTS (SELECT 1 FROM board_acks a WHERE a.item_id = i.id AND a.person IN ('matt','julia')) AND ((i.due_at IS NOT NULL AND (i.due_at AT TIME ZONE 'UTC')::date BETWEEN t.today - 2 AND t.today + 7) OR (i.due_at IS NULL AND i.received_at > now() - interval '14 days') OR (i.type = 'missing' AND i.received_at > now() - interval '14 days'))), chase AS (SELECT id FROM open WHERE type <> 'missing' AND days_out IS NOT NULL AND days_out <= 1 ORDER BY days_out LIMIT 5), claimed AS (INSERT INTO action_item_pushes (item_id, kind, day) SELECT id, 'chase', (now() AT TIME ZONE 'America/New_York')::date FROM chase ON CONFLICT DO NOTHING RETURNING item_id) SELECT 'morning' AS mode, (c.item_id IS NOT NULL) AS done_button, o.id, o.type, o.title, o.student, o.amount, o.due_local, o.due_day, o.today FROM open o LEFT JOIN claimed c ON c.item_id = o.id ORDER BY (o.due_at IS NULL), o.due_at LIMIT 60;",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "5bzmWi2TWDCyypLQ",
+          "name": "intake-db"
+        }
+      }
+    },
+    {
+      "id": "0D304D68-1536-4468-AD3A-25CEE260D50E",
+      "name": "Build Morning Pushes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        -120
+      ],
+      "parameters": {
+        "jsCode": "// Build ntfy JSON publishes for the parents' action-item pushes (workflow\n// \"Action Items (ntfy)\"). Input: open action-item rows from Postgres, all with the same\n// `mode`: 'new' (an item just arrived) or 'morning' (the 7am chase). Empty input -> no push.\n// One output item = one notification, published as JSON to the ntfy root URL.\n//\n// Each parent has their own topic so the Done button can ack as that person; an item is\n// closed for everyone as soon as either parent acks it.\nconst PEOPLE = ['matt', 'julia'];\nconst BOARD = 'https://board.lab.mtgibbs.dev/';\nconst ACK = 'https://board.lab.mtgibbs.dev/api/ack';   // LAN/tailnet only; nginx injects the token\nconst MAX_LINES = 12;\n\nconst rows = $input.all().map(i => i.json).filter(r => r && r.id != null);\nif (!rows.length) return [];\n\nconst KID = { ronin: 'Ronin', rory: 'Rory', both: 'Both kids' };\nconst kid = r => KID[r.student] || '';\n// Titles are model output over outside text: one line, no control characters, capped.\nconst clean = s => String(s || '').replace(/[\\u0000-\\u001f\\u007f]+/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 120);\nconst days = r => (r.due_day && r.today)\n  ? Math.round((Date.parse(r.due_day + 'T00:00:00Z') - Date.parse(r.today + 'T00:00:00Z')) / 86400000)\n  : null;\n// due_local is 'YYYY-MM-DDTHH:MM' built from the stored date components (floating local).\nconst when = r => {\n  const m = String(r.due_local || '').match(/^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})/);\n  if (!m) return 'no date';\n  const [, Y, Mo, D, H, Mi] = m;\n  const wd = new Date(Date.UTC(+Y, +Mo - 1, +D)).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });\n  const date = `${wd} ${+Mo}/${+D}`;\n  if (H === '00' && Mi === '00') return date;\n  const h = +H, ap = h >= 12 ? 'PM' : 'AM', h12 = ((h + 11) % 12) + 1;\n  return `${date}, ${h12}:${Mi} ${ap}`;\n};\nconst urgency = r => {\n  const d = days(r);\n  if (d === null) return '';\n  if (d < 0) return 'OVERDUE';\n  if (d === 0) return 'TODAY';\n  if (d === 1) return 'Tomorrow';\n  return '';\n};\nconst line = r => {\n  const u = urgency(r), k = kid(r);\n  return `${u ? u + ': ' : ''}${k ? '[' + k + '] ' : ''}${clean(r.title)} \u2014 ${when(r)}${r.amount ? ' (' + clean(r.amount) + ')' : ''}`;\n};\nconst view = { action: 'view', label: 'Board', url: BOARD };\nconst done = (r, person) => ({\n  action: 'http', label: 'Done', url: ACK, method: 'POST',\n  headers: { 'Content-Type': 'application/json' },\n  // seen:true = set, never toggle: a second tap must not re-open the item.\n  body: JSON.stringify({ item_id: Number(r.id), person, seen: true }),\n  clear: true,\n});\nconst single = (r, person, lead, priority) => ({\n  topic: `actions-${person}`,\n  title: `${lead}${kid(r) ? ' (' + kid(r) + ')' : ''}`,\n  message: line(r),\n  tags: ['school'],\n  priority,\n  actions: [done(r, person), view],\n});\n\nconst out = [];\nconst todo = rows.filter(r => r.type !== 'missing');\nconst mode = rows[0].mode;\n\nif (mode === 'new') {\n  for (const r of todo) for (const p of PEOPLE) out.push(single(r, p, 'New school to-do', 3));\n  return out.map(json => ({ json }));\n}\n\n// morning: one digest of everything open, then a Done-button push per item due now.\nconst missing = {};\nfor (const r of rows) if (r.type === 'missing') missing[kid(r) || 'Student'] = (missing[kid(r) || 'Student'] || 0) + 1;\nconst lines = todo.slice(0, MAX_LINES).map(r => '\u2022 ' + line(r));\nif (todo.length > MAX_LINES) lines.push(`\u2026and ${todo.length - MAX_LINES} more on the board`);\nfor (const [k, n] of Object.entries(missing)) lines.push(`\u2022 [${k}] ${n} missing assignment${n === 1 ? '' : 's'} in Canvas`);\nconst title = todo.length ? `School: ${todo.length} to do` : 'School: missing work';\nfor (const p of PEOPLE) {\n  out.push({ topic: `actions-${p}`, title, message: lines.join('\\n'), tags: ['school'], priority: 3, actions: [view] });\n}\nfor (const r of todo.filter(r => r.done_button === true)) {\n  for (const p of PEOPLE) out.push(single(r, p, urgency(r) === 'OVERDUE' ? 'Overdue' : 'Due now', 4));\n}\nreturn out.map(json => ({ json }));\n"
+      }
+    },
+    {
+      "id": "32E80612-8BA5-4B8D-B30D-40AC8C0C99A5",
+      "name": "Push Morning",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        -120
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "https://ntfy.mtgibbs.dev/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "Gw4eOIEmkybwuctT",
+          "name": "ntfy-family"
+        }
+      }
+    },
+    {
+      "id": "A0259F49-8083-49EE-95F5-D545EAD0B6C3",
+      "name": "Ensure Tables (new)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        200
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "CREATE TABLE IF NOT EXISTS board_acks (item_id BIGINT NOT NULL, person TEXT NOT NULL CHECK (person IN ('julia','matt','ronin','rory')), seen_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (item_id, person)); CREATE TABLE IF NOT EXISTS action_item_pushes (item_id BIGINT NOT NULL, kind TEXT NOT NULL, day DATE NOT NULL, pushed_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (item_id, kind, day));",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "5bzmWi2TWDCyypLQ",
+          "name": "intake-db"
+        }
+      }
+    },
+    {
+      "id": "12F41A72-4AF1-45BC-A4DC-96A1EB85CAAD",
+      "name": "New Rows",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        480,
+        200
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH open AS (SELECT i.id, CASE WHEN i.type = 'dues' THEN 'due' ELSE i.type END AS type, i.title, i.student, i.amount, i.due_at, to_char(i.due_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI') AS due_local, ((i.due_at AT TIME ZONE 'UTC')::date)::text AS due_day, t.today::text AS today, ((i.due_at AT TIME ZONE 'UTC')::date - t.today) AS days_out FROM intake_items i CROSS JOIN (SELECT (now() AT TIME ZONE 'America/New_York')::date AS today) t WHERE i.action_required AND i.type IN ('due','dues','date','event','missing') AND NOT EXISTS (SELECT 1 FROM board_acks a WHERE a.item_id = i.id AND a.person IN ('matt','julia')) AND ((i.due_at IS NOT NULL AND (i.due_at AT TIME ZONE 'UTC')::date BETWEEN t.today - 2 AND t.today + 7) OR (i.due_at IS NULL AND i.received_at > now() - interval '14 days') OR (i.type = 'missing' AND i.received_at > now() - interval '14 days')) AND i.type <> 'missing' AND i.received_at > now() - interval '1 day'), claimed AS (INSERT INTO action_item_pushes (item_id, kind, day) SELECT id, 'new', DATE '1970-01-01' FROM open ON CONFLICT DO NOTHING RETURNING item_id) SELECT 'new' AS mode, true AS done_button, o.id, o.type, o.title, o.student, o.amount, o.due_local, o.due_day, o.today FROM open o JOIN claimed c ON c.item_id = o.id ORDER BY (o.due_at IS NULL), o.due_at LIMIT 10;",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "5bzmWi2TWDCyypLQ",
+          "name": "intake-db"
+        }
+      }
+    },
+    {
+      "id": "A773BDD2-51B8-44BE-AD85-3F95B2F9B959",
+      "name": "Build New Pushes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// Build ntfy JSON publishes for the parents' action-item pushes (workflow\n// \"Action Items (ntfy)\"). Input: open action-item rows from Postgres, all with the same\n// `mode`: 'new' (an item just arrived) or 'morning' (the 7am chase). Empty input -> no push.\n// One output item = one notification, published as JSON to the ntfy root URL.\n//\n// Each parent has their own topic so the Done button can ack as that person; an item is\n// closed for everyone as soon as either parent acks it.\nconst PEOPLE = ['matt', 'julia'];\nconst BOARD = 'https://board.lab.mtgibbs.dev/';\nconst ACK = 'https://board.lab.mtgibbs.dev/api/ack';   // LAN/tailnet only; nginx injects the token\nconst MAX_LINES = 12;\n\nconst rows = $input.all().map(i => i.json).filter(r => r && r.id != null);\nif (!rows.length) return [];\n\nconst KID = { ronin: 'Ronin', rory: 'Rory', both: 'Both kids' };\nconst kid = r => KID[r.student] || '';\n// Titles are model output over outside text: one line, no control characters, capped.\nconst clean = s => String(s || '').replace(/[\\u0000-\\u001f\\u007f]+/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 120);\nconst days = r => (r.due_day && r.today)\n  ? Math.round((Date.parse(r.due_day + 'T00:00:00Z') - Date.parse(r.today + 'T00:00:00Z')) / 86400000)\n  : null;\n// due_local is 'YYYY-MM-DDTHH:MM' built from the stored date components (floating local).\nconst when = r => {\n  const m = String(r.due_local || '').match(/^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})/);\n  if (!m) return 'no date';\n  const [, Y, Mo, D, H, Mi] = m;\n  const wd = new Date(Date.UTC(+Y, +Mo - 1, +D)).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });\n  const date = `${wd} ${+Mo}/${+D}`;\n  if (H === '00' && Mi === '00') return date;\n  const h = +H, ap = h >= 12 ? 'PM' : 'AM', h12 = ((h + 11) % 12) + 1;\n  return `${date}, ${h12}:${Mi} ${ap}`;\n};\nconst urgency = r => {\n  const d = days(r);\n  if (d === null) return '';\n  if (d < 0) return 'OVERDUE';\n  if (d === 0) return 'TODAY';\n  if (d === 1) return 'Tomorrow';\n  return '';\n};\nconst line = r => {\n  const u = urgency(r), k = kid(r);\n  return `${u ? u + ': ' : ''}${k ? '[' + k + '] ' : ''}${clean(r.title)} \u2014 ${when(r)}${r.amount ? ' (' + clean(r.amount) + ')' : ''}`;\n};\nconst view = { action: 'view', label: 'Board', url: BOARD };\nconst done = (r, person) => ({\n  action: 'http', label: 'Done', url: ACK, method: 'POST',\n  headers: { 'Content-Type': 'application/json' },\n  // seen:true = set, never toggle: a second tap must not re-open the item.\n  body: JSON.stringify({ item_id: Number(r.id), person, seen: true }),\n  clear: true,\n});\nconst single = (r, person, lead, priority) => ({\n  topic: `actions-${person}`,\n  title: `${lead}${kid(r) ? ' (' + kid(r) + ')' : ''}`,\n  message: line(r),\n  tags: ['school'],\n  priority,\n  actions: [done(r, person), view],\n});\n\nconst out = [];\nconst todo = rows.filter(r => r.type !== 'missing');\nconst mode = rows[0].mode;\n\nif (mode === 'new') {\n  for (const r of todo) for (const p of PEOPLE) out.push(single(r, p, 'New school to-do', 3));\n  return out.map(json => ({ json }));\n}\n\n// morning: one digest of everything open, then a Done-button push per item due now.\nconst missing = {};\nfor (const r of rows) if (r.type === 'missing') missing[kid(r) || 'Student'] = (missing[kid(r) || 'Student'] || 0) + 1;\nconst lines = todo.slice(0, MAX_LINES).map(r => '\u2022 ' + line(r));\nif (todo.length > MAX_LINES) lines.push(`\u2026and ${todo.length - MAX_LINES} more on the board`);\nfor (const [k, n] of Object.entries(missing)) lines.push(`\u2022 [${k}] ${n} missing assignment${n === 1 ? '' : 's'} in Canvas`);\nconst title = todo.length ? `School: ${todo.length} to do` : 'School: missing work';\nfor (const p of PEOPLE) {\n  out.push({ topic: `actions-${p}`, title, message: lines.join('\\n'), tags: ['school'], priority: 3, actions: [view] });\n}\nfor (const r of todo.filter(r => r.done_button === true)) {\n  for (const p of PEOPLE) out.push(single(r, p, urgency(r) === 'OVERDUE' ? 'Overdue' : 'Due now', 4));\n}\nreturn out.map(json => ({ json }));\n"
+      }
+    },
+    {
+      "id": "A8BA57C2-6453-4EC6-896C-116FD922562A",
+      "name": "Push New",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        200
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "https://ntfy.mtgibbs.dev/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "Gw4eOIEmkybwuctT",
+          "name": "ntfy-family"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily 7am": {
+      "main": [
+        [
+          {
+            "node": "Ensure Tables (morning)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Now": {
+      "main": [
+        [
+          {
+            "node": "Ensure Tables (morning)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure Tables (morning)": {
+      "main": [
+        [
+          {
+            "node": "Morning Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Morning Rows": {
+      "main": [
+        [
+          {
+            "node": "Build Morning Pushes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Morning Pushes": {
+      "main": [
+        [
+          {
+            "node": "Push Morning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New Items": {
+      "main": [
+        [
+          {
+            "node": "Ensure Tables (new)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure Tables (new)": {
+      "main": [
+        [
+          {
+            "node": "New Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New Rows": {
+      "main": [
+        [
+          {
+            "node": "Build New Pushes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build New Pushes": {
+      "main": [
+        [
+          {
+            "node": "Push New",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

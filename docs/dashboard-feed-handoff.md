@@ -87,7 +87,7 @@ Each array element:
 ## Constraints / what NOT to assume
 
 - **~~Read-only for now.~~ Two write surfaces shipped 2026-05-27** (this bullet was stale):
-  `POST /api/ack` (toggle "person has seen item") and `POST /api/menu` (the dinners list —
+  `POST /api/ack` (toggle "person has seen item"; with `seen: true` in the body it sets instead of toggling) and `POST /api/menu` (the dinners list —
   action-dispatched: `list` / `add` / `edit` / `eat` / `delete`). Both go through the same
   nginx token-injection as `/api/feed`, so the client never holds the token. Anything
   beyond those two is still a backend ask — see `BACKEND-ASKS.md`.
