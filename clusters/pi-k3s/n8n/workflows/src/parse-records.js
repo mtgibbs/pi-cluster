@@ -36,6 +36,7 @@ try {
   if (hits.length === 1) senderKid = hits[0];
 } catch (err) {}
 const KIDS = ['ronin', 'rory', 'both', 'unknown'];
+const emailDay = (() => { const d = Date.parse(src.date || ''); return isNaN(d) ? null : d; })();
 return arr.map(r => {
   // relevance:"low" = aimed at a grade/class/team neither kid is in. Keep it as an FYI, but
   // off the calendars, reminders and action-item pushes.
@@ -44,7 +45,15 @@ return arr.map(r => {
   // Normalize at the write so the two can't drift again.
   const type = low ? 'info' : (r.type === 'dues' ? 'due' : (r.type || 'info'));
   const title = r.title || '';
-  const due_at = nz(r.dueAt);
+  let due_at = nz(r.dueAt);
+  // Year rollover: a December email saying "January 8" means next January, and small
+  // models often keep the email's year. A due date more than 300 days BEFORE the email is
+  // taken as that slip and moved forward one year.
+  if (due_at && emailDay) {
+    const m = String(due_at).match(/^(\d{4})(-\d{2}-\d{2}.*)$/);
+    const day = m && Date.parse(String(due_at).slice(0, 10) + 'T00:00:00Z');
+    if (m && !isNaN(day) && emailDay - day > 300 * 86400000) due_at = (Number(m[1]) + 1) + m[2];
+  }
   let student = KIDS.includes(r.student) ? r.student : 'unknown';
   if (student === 'unknown' && senderKid) student = senderKid;
   const amount = nz(r.amount);
