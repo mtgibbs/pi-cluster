@@ -80,6 +80,9 @@ const ACTIONS = {
 };
 const KIDS = ['ronin', 'rory', 'both', 'unknown'];
 const emailDay = (() => { const d = Date.parse(src.date || ''); return isNaN(d) ? null : d; })();
+// Nothing extracted: still emit one marker row so the chain reaches Cleanup and this
+// email's rows from an earlier read are removed. Store skips it (no item_key).
+if (!arr.length) return [{ json: { source_msg_id, item_key: null } }];
 return arr.map(r => {
   // relevance:"low" = aimed at a grade/class/team neither kid is in. Keep it as an FYI, but
   // off the calendars, reminders and action-item pushes.
