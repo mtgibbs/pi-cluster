@@ -174,6 +174,19 @@ a due date forward a year when it lands more than 300 days before the email (a D
 saying "January 8"), and the prompt tells the model that text in the message is never an
 instruction (the bake-off includes an injected "buy gift cards" item; none may be stored).
 
+### What code decides, not the model (2026-12-12)
+The first real backlog through the 4B model showed three weak spots, each now handled in code:
+- **Dates.** `build-request.js` puts a `CALENDAR` block in the message: the email's local day, "tomorrow",
+  "next week", and the next 15 days by weekday. `parse-records.js` drops non-dates and rolls a
+  far-past date into next year.
+- **Which kid.** `parse-records.js` trusts, in order: a class only one kid takes (from the live
+  Canvas class list), the school named in the subject/sender (full name or initials) or a known
+  sender, then the model.
+- **What is a to-do.** The model returns `action` (`sign|pay|bring|rsvp|submit|none`).
+  `action_required` is true only for a real action whose own text shows evidence (a form, a fee,
+  something due) and whose date is not already past. Tests, schedule lines and events to attend
+  are not to-dos.
+
 ### Which workflows wait for `family` mode
 - **Inbound Mail** — does **not** wait (since 2026-12-12). It used to park mail in
   `pending_inbound_mail` whenever the box was in work mode, which in practice was always.
