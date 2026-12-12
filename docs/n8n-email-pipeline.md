@@ -149,29 +149,41 @@ MCP-only (`mcp__homelab__*`), and n8n/cloudflared are NOT on the `restart_deploy
 whitelist (hence the annotation-bump restarts above).
 
 ### Swap the extraction model
-Edit the `model` field in `workflows/src/build-request.js` → reimport the workflow via the
-API. Must be **non-thinking**: either a dedicated `-instruct` checkpoint, or a hybrid with
-`think: false` in the request body (passes through LiteLLM `drop_params`; `/no_think` does
-not). Default is `qwen3.6-35b` + `think: false` — the model `aimode family` keeps warm, so a
-call costs no new VRAM. Never name a model that isn't in LiteLLM `/v1/models`: the previous
-default (`qwen3-30b-instruct`) was retired 2026-06-06 and both workflows 400'd silently for
-four months (`docs/incidents/2026-08-19-beelink-host-oom-and-stale-model.md`, Fault B).
+Intake calls the LiteLLM alias **`email-inference`**, never a model by name. The alias lives on the
+Beelink and `aimode` points it per mode (`beelink-ansible` `files/aimode.sh`):
+- **family** — `qwen3.6:35b`, the model Dewey already keeps warm.
+- **work** — a small model (`EMAIL_WORK_TAG`, `gemma3:4b`) pinned beside the coder and exempt from
+  the work-mode guard.
 
-### LLM calls run in `family` mode only
-The Beelink is sole-tenant in `aimode work` (llama-server holds ~86 of 96 GiB VRAM), and
-Ollama pins whatever it loads (`KEEP_ALIVE=-1`). So every workflow that calls LiteLLM first
-reads `GET https://controlpanel.lab.mtgibbs.dev/aimode` and only proceeds on `family`; a
-failed lookup counts as *not* family.
-- **Digest Builder** — skips; the next hourly tick in family mode rebuilds it.
-- **Inbound Mail** — parks the webhook body in `pending_inbound_mail` (nothing is lost).
-- **Drain** (`inbound-mail-drain.json`) — `aimode family` POSTs
-  `https://n8n.lab.mtgibbs.dev/webhook/ai-family-ready` (event, not a poll); it replays each
-  parked body into the inbound-mail webhook and deletes the row. LAN-only on purpose: the
-  public tunnel only passes `^/webhook/inbound-mail.*`, so **never rename it to start with
-  `inbound-mail`**. No auth — it is idempotent, mode-gated, and returns nothing.
+To try another model, change `EMAIL_WORK_TAG` and deploy with `--tags aimode`; nothing in n8n
+changes. Bake it off first — synthetic school mail through the real `build-request.js` /
+`parse-records.js`, scored on what would be stored:
+```bash
+LITELLM_KEY=$(op read op://pi-cluster/n8n-automation/litellm-key) \
+  node clusters/pi-k3s/n8n/workflows/test/email-inference-bake.js gemma3-4b qwen3-4b-instruct --runs 2
+```
+2026-12-12: `gemma3-4b` 96%, `qwen3-4b-instruct` 93%, `qwen3.5-9b` 88% (the 9B returned an empty
+reply once and drops dates). The model must be **non-thinking**, or tolerate `think: false` in the
+request body (passes through LiteLLM `drop_params`; `/no_think` does not). The n8n key
+(`n8n-intake`) must list `email-inference` in its `models`. A missing alias fails loudly as a 400
+on `LiteLLM Extract` — the stale-model outage of 2026 was this failure going unwatched
+(`docs/incidents/2026-08-19-beelink-host-oom-and-stale-model.md`, Fault B).
 
-Consequence: if the box stays in `work` mode, no digest and no extraction happen until the
-next flip. Check the backlog with `SELECT count(*) FROM pending_inbound_mail;`.
+Two model slips are corrected in code rather than trusted to the prompt: `parse-records.js` moves
+a due date forward a year when it lands more than 300 days before the email (a December mail
+saying "January 8"), and the prompt tells the model that text in the message is never an
+instruction (the bake-off includes an injected "buy gift cards" item; none may be stored).
+
+### Which workflows wait for `family` mode
+- **Inbound Mail** — does **not** wait (since 2026-12-12). It used to park mail in
+  `pending_inbound_mail` whenever the box was in work mode, which in practice was always.
+- **Digest Builder** — still family-only: it reads `GET https://controlpanel.lab.mtgibbs.dev/aimode`
+  and skips unless `family`; the next hourly tick in family mode rebuilds it.
+- **Drain** (`inbound-mail-drain.json`) — replays anything left in `pending_inbound_mail` into the
+  inbound-mail webhook and deletes the row. No longer mode-gated; `aimode family` still POSTs
+  `https://n8n.lab.mtgibbs.dev/webhook/ai-family-ready`, and it can be fired by hand to clear a
+  backlog. LAN-only on purpose: the public tunnel only passes `^/webhook/inbound-mail.*`, so
+  **never rename it to start with `inbound-mail`**. No auth — it is idempotent and returns nothing.
 
 ### Test without re-forwarding
 Replay a captured execution's body to the production webhook:

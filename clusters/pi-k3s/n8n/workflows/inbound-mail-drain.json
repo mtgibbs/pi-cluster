@@ -20,57 +20,6 @@
     },
     {
       "parameters": {
-        "url": "https://controlpanel.lab.mtgibbs.dev/aimode",
-        "options": {
-          "allowUnauthorizedCerts": true,
-          "timeout": 5000
-        }
-      },
-      "id": "acb93503-041a-414d-ba83-832e8db037ac",
-      "name": "AI Mode",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        220,
-        0
-      ],
-      "onError": "continueRegularOutput"
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "loose",
-            "version": 2
-          },
-          "conditions": [
-            {
-              "id": "912c74f9-49c6-4c52-8257-ad709fe54c11",
-              "leftValue": "={{ String($('AI Mode').first().json.mode || '') }}",
-              "rightValue": "family",
-              "operator": {
-                "type": "string",
-                "operation": "equals"
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "id": "3e109540-1c8f-4711-ad09-7e37617de367",
-      "name": "Family Mode?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        380,
-        0
-      ]
-    },
-    {
-      "parameters": {
         "operation": "executeQuery",
         "query": "CREATE TABLE IF NOT EXISTS pending_inbound_mail (id BIGSERIAL PRIMARY KEY, queued_at TIMESTAMPTZ NOT NULL DEFAULT now(), body JSONB NOT NULL); SELECT id, body FROM pending_inbound_mail ORDER BY id LIMIT 200;",
         "options": {}
@@ -150,28 +99,6 @@
   ],
   "connections": {
     "AI Family Ready": {
-      "main": [
-        [
-          {
-            "node": "AI Mode",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "AI Mode": {
-      "main": [
-        [
-          {
-            "node": "Family Mode?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Family Mode?": {
       "main": [
         [
           {
