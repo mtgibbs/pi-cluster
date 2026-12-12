@@ -35,7 +35,7 @@ spec:
                       - pi5-worker-2
       containers:
         - name: n8n-webhook
-          image: n8nio/n8n:2.50.7
+          image: n8nio/n8n:2.50.10
           # WEBHOOK tier: catches inbound webhook requests, enqueues, returns 200 fast.
           # This is the public-facing surface (via the tunnel, path-restricted).
           args: ["webhook"]
