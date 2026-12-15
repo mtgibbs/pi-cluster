@@ -9,6 +9,7 @@ resources:
   - pihole-brainrot-configmap.yaml
   - pihole-allowlist-configmap.yaml
   - pihole-denylist-configmap.yaml
+  - pihole-samsung-frame-configmap.yaml
   - pihole-custom-dns.yaml
   - external-secret.yaml
   # Primary Pi-hole (pi-k3s - 192.168.1.55)

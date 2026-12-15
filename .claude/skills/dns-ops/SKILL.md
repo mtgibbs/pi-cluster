@@ -213,6 +213,10 @@ Permanent per-domain blocks live in `clusters/pi-k3s/pihole/pihole-denylist-conf
 
 **Verify** from a LAN host, not `test_dns_query`: that tool digs from inside the pod as localhost, which isn't mapped to the same groups (it resolved gravity-blocked `prov-lg.alphonso.tv` while the TV got `GRAVITY`). Use `dig <domain> @192.168.1.55` / `@192.168.1.56` → `0.0.0.0`.
 
+## Samsung Frame TV — group-scoped block (GitOps)
+
+`pihole-samsung-frame` ConfigMap → pushed by the same setup Job: Okazakee TV blocklist (global), plus regex denies / exact allows bound to the `samsung-frame` group (TV's MAC, also in Default). **Don't subscribe Okazakee's `allow.txt`** — allow beats deny and it un-blocks the LG firmware hosts and cancels the Frame denies. Group-scoped denies don't show from `dig`/`pihole -q` on a laptop — verify in the query log filtered to the TV. Runbook, rollback, UDM notes: `docs/samsung-frame-dns.md`.
+
 ## pi-k3s Master: Static DNS Fallback (CRITICAL — intentional design, DO NOT "fix")
 
 The `pi-k3s` master node is configured with public DNS (`1.1.1.1`, `8.8.8.8`) via NetworkManager. Worker nodes use Pi-hole.

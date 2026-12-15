@@ -1,0 +1,103 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pihole-samsung-frame
+  namespace: pihole
+data:
+  # ---------------------------------------------------------------------------
+  # Samsung Frame (QN50LS03BAFXZA, Tizen 6.5) — DNS-level telemetry / ACR / ads /
+  # remote-mgmt / FOTA block. Pushed to BOTH Pi-holes (.55 + .56) by the
+  # pihole-brainrot-setup Job (setup-job.sh, "Samsung Frame" section).
+  #
+  # Scope: everything except the Okazakee blocklist is bound to the Pi-hole
+  # group `samsung-frame`, whose only member is the TV's Wi-Fi MAC. The LG,
+  # the kids' devices and every adult device are untouched by the Samsung-only
+  # entries. Okazakee's list is global ([0, adults] like every other adlist).
+  #
+  # Changing this file only reaches the Pi-holes when the Job re-runs: bump the
+  # Job's metadata.name in pihole-brainrot-setup-job.yaml in the same PR, then
+  # re-run the generated-docs injectors (the Job name appears in both maps).
+  # The Job is ADDITIVE — deleting a line here does not delete it from a live
+  # Pi-hole; see docs/samsung-frame-dns.md "Rollback".
+  # ---------------------------------------------------------------------------
+
+  # Okazakee/tv-dns-blocklist, `pihole/` (gravity-safe plain domains) variant,
+  # default tier: telemetry/ACR/ads for 10 TV platforms, keeps updates/stores/DRM.
+  # Subscribed on groups [0, adults] by the Job (and again by its generic
+  # "reassign every block list to [0,adults]" step).
+  #
+  # DELIBERATELY NOT SUBSCRIBED: .../pihole/allow.txt. Pi-hole allow beats deny,
+  # and that list (a) allow-lists su/snu/nsu.lge.com — the LG firmware-update
+  # endpoints pihole-denylist blocks on purpose — and (b) allow-lists
+  # lcprd1/lcprd2.samsungcloudsolution.net and osb-apps.samsungqbe.com, which
+  # this block must deny. Its Samsung keep-working hosts are carried in
+  # allow.txt below, group-scoped to the Frame only, minus those four.
+  blocklist-url.txt: |
+    https://raw.githubusercontent.com/Okazakee/tv-dns-blocklist/main/pihole/block.txt
+
+  # Regex denies, group `samsung-frame` only (comment "samsung-frame").
+  # Plain-domain deny matches the exact name only; the (\.|^)x$ form also hits
+  # subdomains. Source: frame-privacy, verified on a 2022 Frame, fw 1720.7.
+  deny-regex.txt: |
+    # KPI / CLogger upload pipeline ("TV sensor" events)
+    (\.|^)lcprd1\.samsungcloudsolution\.net$
+    (\.|^)lcprd2\.samsungcloudsolution\.net$
+    # ACR — screen fingerprinting incl. HDMI. (Okazakee's gravity list already
+    # covers samsungacr.com, acr0, acr-<cc>-prd and samsungads.com for everyone;
+    # repeated here so the Frame stays covered if that list changes.)
+    (\.|^)samsungacr\.com$
+    (\.|^)acr-eu-prd\.samsungcloud\.tv$
+    (\.|^)acr0\.samsungcloudsolution\.com$
+    (\.|^)samsungads\.com$
+    # Remote management (rmdemon)
+    (\.|^)rm\.samsungqbe\.com$
+    # FOTA firmware delivery — THE FIRMWARE PIN. Separate from app updates. A
+    # manual "update now" on the TV will fail to find a server; that is intended.
+    # To update the TV deliberately: remove this line (PR) AND delete the live
+    # entry (docs/samsung-frame-dns.md, "Allowing a firmware update").
+    (\.|^)ospserver\.net$
+    # NOT enabled (optional per the handoff): (\.|^)osb-apps\.samsungqbe\.com$
+    # Smart Hub recommendations feed. Okazakee marks osb-apps a KEEP-WORKING host
+    # (TV Plus / app-auth layer), so enable it only after the 10-minute on-TV test.
+
+  # Exact allows, group `samsung-frame` only (comment "samsung-frame-allow").
+  # Curated from Okazakee's allow.txt (Samsung section, 2026.12.11) so a Firebog
+  # entry can't break Smart Hub / app store / account / TV Plus. EXCLUDED on
+  # purpose: lcprd1/lcprd2 + osb-apps(-v2) (we deny them, see above) and the
+  # OTN/firmware hosts otnprd*/otn.samsungcloudcdn.com/samsungotn.net (the
+  # firmware pin; nothing here blocks them, and we don't want to un-block them).
+  # Do NOT block these three (handoff Step 3): osb.samsungqbe.com,
+  # gpm.samsungqbe.com, cdn.samsungcloudsolution.com. Also never block
+  # samsungcloud.tv wholesale or samsungcloudsolution.com as a whole.
+  allow.txt: |
+    cdn.samsungcloudsolution.com
+    time.samsungcloudsolution.com
+    time.samsungcloudsolution.net
+    osb.samsungqbe.com
+    osb-ussvc.samsungqbe.com
+    osb-ussvc-v2.samsungqbe.com
+    gpm.samsungqbe.com
+    configprd.samsungcloudsolution.net
+    sso.internetat.tv
+    sc-auth.samsungosp.com
+    eu-auth2.samsungosp.com
+    api.samsungapps.com
+    hub.samsungapps.com
+    img.samsungapps.com
+    iap.samsungapps.com
+    d1oxlq5h9kq8q5.cloudfront.net
+    ns11.whois.co.kr
+    www.samsungrm.net
+    tvpnlinupepgpeu.samsungcloud.tv
+    tvpnlinupepgpus.samsungcloud.tv
+    account.samsung.com
+    samsungcloud.com
+
+  # Clients bound to the `samsung-frame` group — MAC only (one per line).
+  # MAC-match, like the LG: covers the IPv4 path AND the IPv6 path (the UDM
+  # advertises Pi-hole's link-local as the v6 resolver, so over v6 the TV shows up
+  # as a link-local and only its MAC identifies it). Wi-Fi only; the wired MAC
+  # b0:99:d7:17:c3:4d is unused. If you ever enable the TV's "Private MAC"/
+  # randomised address, this line stops matching.
+  clients.txt: |
+    a0:d7:f3:b1:67:32   # Samsung Frame QN50LS03BAFXZA (Wi-Fi)
