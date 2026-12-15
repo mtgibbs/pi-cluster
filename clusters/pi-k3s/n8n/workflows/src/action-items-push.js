@@ -8,6 +8,10 @@
 const PEOPLE = ['matt', 'julia'];
 const BOARD = 'https://board.lab.mtgibbs.dev/';
 const ACK = 'https://board.lab.mtgibbs.dev/api/ack';   // LAN/tailnet only; nginx injects the token
+// Public Done link (Cloudflare tunnel -> workflow "Action Item Done"). The button carries a
+// random per-item, per-parent token minted by the rows query; the token can only mark that
+// one item done for that one parent. Works on any network, no Tailscale needed.
+const DONE = 'https://n8n-hook.mtgibbs.dev/webhook/action-done';
 const MAX_LINES = 12;
 
 const rows = $input.all().map(i => i.json).filter(r => r && r.id != null);
@@ -44,13 +48,19 @@ const line = r => {
   return `${u ? u + ': ' : ''}${k ? '[' + k + '] ' : ''}${clean(r.title)} — ${when(r)}${r.amount ? ' (' + clean(r.amount) + ')' : ''}`;
 };
 const view = { action: 'view', label: 'Board', url: BOARD };
-const done = (r, person) => ({
-  action: 'http', label: 'Done', url: ACK, method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  // seen:true = set, never toggle: a second tap must not re-open the item.
-  body: JSON.stringify({ item_id: Number(r.id), person, seen: true }),
-  clear: true,
-});
+const tokenOf = (r, person) => {
+  let t = r.done_tokens; if (typeof t === 'string') { try { t = JSON.parse(t); } catch (e) { t = null; } }
+  const v = t && t[person];
+  return /^[a-f0-9]{64}$/.test(String(v || '')) ? v : null;
+};
+const done = (r, person) => {
+  const token = tokenOf(r, person);
+  const base = { action: 'http', label: 'Done', method: 'POST', headers: { 'Content-Type': 'application/json' }, clear: true };
+  // seen:true / a token = set, never toggle: a second tap must not re-open the item.
+  return token
+    ? { ...base, url: DONE, body: JSON.stringify({ token }) }
+    : { ...base, url: ACK, body: JSON.stringify({ item_id: Number(r.id), person, seen: true }) };   // no token: LAN fallback
+};
 const single = (r, person, lead, priority) => ({
   topic: `actions-${person}`,
   title: `${lead}${kid(r) ? ' (' + kid(r) + ')' : ''}`,

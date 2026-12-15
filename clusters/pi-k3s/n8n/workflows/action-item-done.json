@@ -1,0 +1,120 @@
+{
+  "name": "Action Item Done",
+  "nodes": [
+    {
+      "id": "D1D520EC-5C0D-4B92-B019-BB12B7AF3F6F",
+      "name": "Done Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "51D385D1-036E-4890-832B-DCAED549BCB4",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "action-done",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "74D75041-476D-4A7A-804A-166A1FD8990F",
+      "name": "Ensure Tables",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "5bzmWi2TWDCyypLQ",
+          "name": "intake-db"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "CREATE TABLE IF NOT EXISTS board_acks (item_id BIGINT NOT NULL, person TEXT NOT NULL CHECK (person IN ('julia','matt','ronin','rory')), seen_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (item_id, person)); CREATE TABLE IF NOT EXISTS action_item_tokens (token TEXT PRIMARY KEY, item_id BIGINT NOT NULL, person TEXT NOT NULL CHECK (person IN ('julia','matt')), created_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE (item_id, person));",
+        "options": {}
+      }
+    },
+    {
+      "id": "6F791924-DB6A-4B91-93CD-050BC8307780",
+      "name": "Mark Done",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        480,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "5bzmWi2TWDCyypLQ",
+          "name": "intake-db"
+        }
+      },
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH t AS (SELECT item_id, person FROM action_item_tokens WHERE token = $1 AND created_at > now() - interval '45 days'), ins AS (INSERT INTO board_acks (item_id, person) SELECT item_id, person FROM t ON CONFLICT (item_id, person) DO NOTHING) SELECT (SELECT count(*) FROM t) > 0 AS ok;",
+        "options": {
+          "queryReplacement": "={{ String((($('Done Webhook').first().json.body) || {}).token || '').replace(/[^a-f0-9]/g, '').slice(0, 64) || 'none' }}"
+        }
+      }
+    },
+    {
+      "id": "235D0792-EEC8-4A27-A702-F38463E1FF78",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: $json.ok === true } }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Done Webhook": {
+      "main": [
+        [
+          {
+            "node": "Ensure Tables",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure Tables": {
+      "main": [
+        [
+          {
+            "node": "Mark Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Done": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

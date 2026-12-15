@@ -56,6 +56,16 @@ ok('no rows -> no push');
   assert.strictEqual(view.action, 'view');
   ok('new item -> per-parent push with an idempotent Done');
 }
+// ---- with a minted token the Done button goes to the public link and names no item or person
+{
+  const T = 'ab'.repeat(32);
+  const out = run(code, [row({ mode: 'new', done_button: true, done_tokens: { matt: T, julia: 'not-a-token' } })]).map(i => i.json);
+  const m = out[0].actions[0], j = out[1].actions[0];
+  assert.strictEqual(m.url, 'https://n8n-hook.mtgibbs.dev/webhook/action-done');
+  assert.deepStrictEqual(JSON.parse(m.body), { token: T });
+  assert.ok(j.url.startsWith('https://board.lab.mtgibbs.dev/'), 'a malformed token falls back to the LAN ack');
+  ok('minted token -> public Done link; bad token -> LAN fallback');
+}
 
 // ---- morning: one digest per parent, Done pushes only for claimed (due-now) rows, missing work summarized
 {
@@ -172,6 +182,19 @@ if (process.argv.includes('--sql')) {
     const m2 = ids(psql(MORN));
     assert.strictEqual(m2.length, 6, 'a re-run still lists everything open');
     assert.deepStrictEqual(chased(m2), [], 'but sends each Done push once a day');
+
+    // Public Done link: each claimed item has one token per parent; a token marks only its
+    // own item for its own parent, an unknown token marks nothing, and it is idempotent.
+    const done = node(JSON.parse(fs.readFileSync(path.join(__dirname, '../action-item-done.json'), 'utf8')), 'Mark Done').parameters.query;
+    const mark = tok => psql(done.replace(/\$1/g, `'${tok}'`));
+    assert.strictEqual(psql(`SELECT count(*), count(DISTINCT token), min(length(token)) FROM action_item_tokens WHERE item_id = 12;`), '2|2|64');
+    const tk = psql(`SELECT token FROM action_item_tokens WHERE item_id = 12 AND person = 'julia';`);
+    assert.strictEqual(mark('f'.repeat(64)), 'f', 'unknown token');
+    assert.strictEqual(mark(tk), 't'); assert.strictEqual(mark(tk), 't', 'second tap is still ok');
+    assert.strictEqual(psql(`SELECT person FROM board_acks WHERE item_id = 12;`), 'julia');
+    assert.strictEqual(psql(`SELECT count(*) FROM board_acks;`), '3', 'nothing else was marked');
+    psql(`DELETE FROM board_acks WHERE item_id = 12;`);
+    ok('sql: public Done token marks one item for one parent');
 
     // Done button: set, never toggle. The board's toggle is unchanged.
     const ack = (id, who, seen) => psql(node(wf('ack-api.json'), 'Toggle Ack').parameters.query

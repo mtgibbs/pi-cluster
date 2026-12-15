@@ -24,6 +24,13 @@ data:
       - hostname: n8n-hook.mtgibbs.dev
         path: ^/webhook/inbound-mail.*$
         service: http://n8n-webhook.n8n.svc.cluster.local:5678
+      # Parents' "Done" button on action-item pushes (workflow "Action Item Done").
+      # EXACT path only. No header auth: the POST body carries a random 256-bit token
+      # that maps to one item + one parent and can only mark that item done. Tokens
+      # expire after 45 days. Details: docs/n8n-email-pipeline.md.
+      - hostname: n8n-hook.mtgibbs.dev
+        path: ^/webhook/action-done$
+        service: http://n8n-webhook.n8n.svc.cluster.local:5678
       # Per-kid calendar ICS feeds (/webhook/cal-*) are intentionally NOT public.
       # Their paths are committed in this public repo (workflow JSON, board QR codes),
       # so a GUID in the path protects nothing on the internet. They are served
