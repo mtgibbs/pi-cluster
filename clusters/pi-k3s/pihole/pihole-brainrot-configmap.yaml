@@ -204,6 +204,48 @@ data:
           echo "  deny $k enforce groups[0,$AID]: $OK/$N"
         done
       fi
+      # --- Samsung Frame (docs/samsung-frame-dns.md; /samsung = pihole-samsung-frame) ---
+      # Group `samsung-frame` holds the TV's MAC. The TV ALSO stays in FRAME_BASE
+      # (0 = Default, so the YouTube blackout + doh-block apply; set to "$AID" to
+      # exempt it from the blackout like the LG). Samsung-only denies/allows bind to
+      # the samsung-frame group alone. Runs BEFORE the adlist reassign + gravity
+      # rebuild below so one rebuild picks up the Okazakee list. Additive/idempotent.
+      FRAME_BASE=0
+      if [ -n "${AID:-}" ] && [ "$AID" != "null" ] && [ -f /samsung/clients.txt ]; then
+        code=$(curl -s -m 10 -o /tmp/o -w '%{http_code}' -X POST "http://$H/api/groups?sid=$SID" -H 'Content-Type: application/json' -d '{"name":"samsung-frame","comment":"Samsung Frame telemetry/ACR/FOTA block (docs/samsung-frame-dns.md)"}')
+        echo "  group samsung-frame -> HTTP $code $(head -c120 /tmp/o)"
+        FID=$(curl -s "http://$H/api/groups?sid=$SID" | jq -r '.groups[]?|select(.name=="samsung-frame")|.id')
+        echo "  samsung-frame id=$FID"
+        if [ -n "${FID:-}" ] && [ "$FID" != "null" ]; then
+          # Okazakee blocklist (global, [0,$AID]; the reassign step below re-asserts this)
+          for u in $(grep -vE '^[[:space:]]*#|^[[:space:]]*$' /samsung/blocklist-url.txt); do
+            code=$(curl -s -m 20 -o /tmp/o -w '%{http_code}' -X POST "http://$H/api/lists?type=block&sid=$SID" -H 'Content-Type: application/json' -d "{\"address\":[\"$u\"],\"comment\":\"samsung-frame (Okazakee tv-dns-blocklist)\",\"groups\":[0,$AID],\"enabled\":true}")
+            echo "  adlist $u -> HTTP $code $(head -c120 /tmp/o)"
+          done
+          # Group-scoped regex denies + exact allows (POST adds; PUT enforces groups on
+          # entries that already existed, same pattern as the denylist above).
+          for spec in "/samsung/deny-regex.txt:deny:regex:samsung-frame" "/samsung/allow.txt:allow:exact:samsung-frame-allow"; do
+            f=${spec%%:*}; r=${spec#*:}; typ=${r%%:*}; r=${r#*:}; kind=${r%%:*}; cm=${r#*:}
+            [ -f "$f" ] || continue
+            A=$(arr "$f"); N=$(printf '%s' "$A" | jq length)
+            code=$(curl -s -m 20 -o /tmp/o -w '%{http_code}' -X POST "http://$H/api/domains/$typ/$kind?sid=$SID" -H 'Content-Type: application/json' -d "{\"domain\":$A,\"comment\":\"$cm\",\"groups\":[$FID],\"enabled\":true}")
+            echo "  $typ $kind $cm ($N) -> HTTP $code $(head -c160 /tmp/o)"
+            OK=0
+            for d in $(printf '%s' "$A" | jq -r '.[]|@uri'); do
+              c=$(curl -s -m 10 -o /dev/null -w '%{http_code}' -X PUT "http://$H/api/domains/$typ/$kind/$d?sid=$SID" -H 'Content-Type: application/json' -d "{\"comment\":\"$cm\",\"groups\":[$FID],\"enabled\":true}")
+              case "$c" in 200|201) OK=$((OK+1)) ;; *) echo "  WARN PUT $typ/$kind/$d -> HTTP $c" ;; esac
+            done
+            echo "  $typ $kind $cm enforce groups[$FID]: $OK/$N"
+          done
+          # Client(s): MAC -> groups [FRAME_BASE, samsung-frame]
+          grep -vE '^[[:space:]]*#|^[[:space:]]*$' /samsung/clients.txt | sed 's/#.*//; s/[[:space:]]//g' | grep . | while read -r cl; do
+            body="{\"comment\":\"samsung-frame\",\"groups\":[$FRAME_BASE,$FID]}"
+            code=$(curl -s -m 10 -o /dev/null -w '%{http_code}' -X POST "http://$H/api/clients?sid=$SID" -H 'Content-Type: application/json' -d "{\"client\":\"$cl\",\"comment\":\"samsung-frame\",\"groups\":[$FRAME_BASE,$FID]}")
+            c2=$(curl -s -m 10 -o /dev/null -w '%{http_code}' -X PUT "http://$H/api/clients/$(jq -rn --arg x "$cl" '$x|@uri')?sid=$SID" -H 'Content-Type: application/json' -d "$body")
+            echo "  client $cl groups[$FRAME_BASE,$FID] -> POST $code / PUT $c2"
+          done
+        fi
+      fi
       # Ad/tracker adlists must apply to BOTH Default(0) AND adults($AID); otherwise
       # allowlisted (adults-group) devices get NO ad-blocking (they were group-0-only,
       # so adults saw ads). Reassign every block list to [0,1], then rebuild gravity so
