@@ -10,7 +10,7 @@ Art Mode or SmartThings.
 | Piece | Where |
 | :--- | :--- |
 | Okazakee `pihole/block.txt` adlist (global, `[0, adults]`) | `pihole-samsung-frame` ConfigMap `blocklist-url.txt` |
-| `samsung-frame` group; TV's MAC as a client in `[Default, samsung-frame]` | same ConfigMap `clients.txt` + `setup-job.sh` |
+| `samsung-frame` group; TV's MAC as a client in `[adults, samsung-frame]` | same ConfigMap `clients.txt` + `setup-job.sh` |
 | 8 regex denies (group `samsung-frame` only), incl. `ospserver.net` FOTA pin | `deny-regex.txt` |
 | 22 exact allows (group `samsung-frame` only) incl. the 3 must-not-block hosts | `allow.txt` |
 | Pushed to **both** Pi-holes | `pihole-brainrot-setup-denylist-5` Job (Flux creates it on merge) |
@@ -22,7 +22,7 @@ postStart hook + this Job — not `adlists.list`/`pihole -g`/the web UI. Gravity
 
 1. **DHCP reservation** for the TV (UniFi → client `a0:d7:f3:b1:67:32`, "Samsung"). It
    currently has **no fixed IP** (client record exists, `use_fixedip: false`, last seen ~2026-12-01).
-   Suggested: `192.168.1.159` (next to the LG at `.158`; unused in the UDM client list; inside the
+   Reserved: `192.168.1.159` (next to the LG at `.158`; unused in the UDM client list; inside the
    `.100–.254` pool, which is fine for a reservation). **Not required for the block** (the
    Pi-hole client is MAC-matched, like the LG) but needed for stable query-log filtering and any
    per-IP firewall rule.
@@ -51,9 +51,7 @@ postStart hook + this Job — not `adlists.list`/`pihole -g`/the web UI. Gravity
   keep-working for TV Plus/app-auth). Enable after the on-TV test if wanted.
 - **OTN firmware hosts** (`otnprd*`, `samsungotn.net`) are left out of the allow list — they are
   part of the firmware pin's spirit and nothing subscribed blocks them anyway.
-- **The Frame is in Default (group 0), not `adults`.** So the YouTube blackout applies to it
-  (blocked outside 17:00–19:00). The LG is MAC-exempted into `adults`; to mirror that set
-  `FRAME_BASE="$AID"` in `setup-job.sh` — Matt's call.
+- **The Frame is in `adults`** (Matt's call, 2026-12-15), like the LG: exempt from the YouTube blackout. Adlists, the gitops denylist and the Samsung entries all still apply. To put it under the blackout, set `FRAME_BASE=0` in `setup-job.sh`.
 - **Okazakee's list is global** and so also reaches the LG (in `adults`); the handoff says that is
   intended. LG-specific breakage after merge → check the query log for `*.lge.com`/`lgtvsdp.com`.
 - Verification uses the **query log**, not `pihole -q` (group-scoped, see below). No `pihole -g` /
@@ -125,9 +123,5 @@ Fastest, smallest-blast-radius first (do on **both** `.55` and `.56`; `$SID` as 
 Delete the live regex `(\.|^)ospserver\.net$` (Domains → Regex, on both Pi-holes) → TV checks for
 updates → re-add (or re-run the Job). Remove the line from `deny-regex.txt` in a PR if it should stay off.
 
-## Open questions for Matt
-1. Frame in **Default** (YouTube blackout applies) or **`adults`** (exempt, like the LG)?
-2. Reserve **`192.168.1.159`**? Also there's an unrelated UDM client `frame` (`90:82:c3:9b:56:f7`, last
-   seen ~2026-11-28, DHCP) — an earlier Frame / different device? The research notes say the Wi-Fi MAC
-   is `a0:d7:f3:…`; if the TV can rotate/randomise MACs, that entry shows how.
-3. Enable the optional `osb-apps.samsungqbe.com` deny after the on-TV test?
+## Decided 2026-12-15
+Frame in `adults`; `192.168.1.159` reserved. Still open: the unrelated UDM client `frame` (`90:82:c3:9b:56:f7`), and the optional `osb-apps` deny.

@@ -205,12 +205,12 @@ data:
         done
       fi
       # --- Samsung Frame (docs/samsung-frame-dns.md; /samsung = pihole-samsung-frame) ---
-      # Group `samsung-frame` holds the TV's MAC. The TV ALSO stays in FRAME_BASE
-      # (0 = Default, so the YouTube blackout + doh-block apply; set to "$AID" to
-      # exempt it from the blackout like the LG). Samsung-only denies/allows bind to
+      # Group `samsung-frame` holds the TV's MAC. The TV ALSO sits in FRAME_BASE:
+      # "$AID" = adults, exempt from the YouTube blackout like the LG (Matt's call,
+      # 2026-12-15); 0 = Default, where the blackout + doh-block apply. Samsung-only denies/allows bind to
       # the samsung-frame group alone. Runs BEFORE the adlist reassign + gravity
       # rebuild below so one rebuild picks up the Okazakee list. Additive/idempotent.
-      FRAME_BASE=0
+      FRAME_BASE="$AID"
       if [ -n "${AID:-}" ] && [ "$AID" != "null" ] && [ -f /samsung/clients.txt ]; then
         code=$(curl -s -m 10 -o /tmp/o -w '%{http_code}' -X POST "http://$H/api/groups?sid=$SID" -H 'Content-Type: application/json' -d '{"name":"samsung-frame","comment":"Samsung Frame telemetry/ACR/FOTA block (docs/samsung-frame-dns.md)"}')
         echo "  group samsung-frame -> HTTP $code $(head -c120 /tmp/o)"
