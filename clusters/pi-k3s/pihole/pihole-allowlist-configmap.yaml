@@ -42,6 +42,18 @@ data:
     4e:2b:56:67:b1:68   # Matt iPhone
     8e:15:e9:d3:e0:cf   # Julia iPhone (reserved .91)
 
+    # --- Tailnet (Tailscale exit node + tailnet DNS proxies) — adults only ---
+    # Over Tailscale, Pi-hole never sees the phone: queries arrive from the Connector /
+    # proxy pod, so the MAC and .8x lines above cannot match and an adult phone on the
+    # exit node gets the kids' rules (found 2026-12-12). Only Matt's own devices are on
+    # the tailnet (no kid device is, and joining needs his login), so the whole path is
+    # adult. Matched by the cluster pod CIDR because pod IPs change on every restart.
+    # VERIFY BEFORE MERGING: with a phone on the exit node, read the client address in
+    # the Pi-hole query log. If it shows a NODE address (192.168.1.5x, when the proxy
+    # and Pi-hole are on different nodes) this line does not match and the node
+    # addresses are the wrong thing to exempt — stop and rethink.
+    10.42.0.0/16        # k3s pod CIDR: Tailscale Connector + pihole-ts proxies
+
     # --- Living-room TV (MAC-matched) — adult-controlled shared device ---
     # No DHCP reservation, so MAC-match is the only robust identifier (covers both
     # the IPv4 and IPv6 query paths regardless of the TV's current address).
