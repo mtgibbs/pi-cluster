@@ -1,0 +1,68 @@
+# Pi-hole on tailnet (100.x) addresses.
+#
+# WHY: tailnet DNS used to point at the Pi-holes' LAN addresses (192.168.1.55/.56) through
+# the Connector's /32 subnet routes. On any Wi-Fi that is ALSO 192.168.1.x (the most common
+# home range) an iPhone treats those addresses as local, asks the foreign LAN, and gets no
+# DNS at all. macOS routes the /32s through the tunnel, so laptops hid the problem.
+# Found 2026-12-12. A 100.x address cannot clash with anyone's LAN.
+#
+# Each Service gets its own tailnet device (pihole-ts-1 / pihole-ts-2) from the Tailscale
+# operator, forwarding :53 UDP+TCP to the hostNetwork Pi-hole pod.
+#
+# This file only ADDS addresses. Nothing uses them until the tailnet's DNS servers are
+# switched to the two 100.x IPs (Tailscale admin console -> DNS; that setting is not in
+# tailscale/policy.hujson). The old /32 routes in connector.yaml stay, so switching back is
+# one setting. Runbook: .claude/skills/tailscale-ops/SKILL.md, "Tailnet DNS addresses".
+apiVersion: v1
+kind: Service
+metadata:
+  name: pihole-dns-tailnet
+  namespace: pihole
+  labels:
+    tailscale.com/proxy-class: pi-cluster   # arm64 nodes only (Pi 5)
+  annotations:
+    tailscale.com/hostname: pihole-ts-1
+    # The operator's proxy default is tag:k8s, which the OAuth client cannot mint and no
+    # grant covers. tag:k8s-operator is the tag members are already granted (policy.hujson).
+    tailscale.com/tags: "tag:k8s-operator"
+spec:
+  type: LoadBalancer
+  loadBalancerClass: tailscale
+  selector:
+    app: pihole
+  ports:
+    - name: dns-udp
+      port: 53
+      targetPort: 53
+      protocol: UDP
+    - name: dns-tcp
+      port: 53
+      targetPort: 53
+      protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pihole-secondary-dns-tailnet
+  namespace: pihole
+  labels:
+    tailscale.com/proxy-class: pi-cluster
+  annotations:
+    tailscale.com/hostname: pihole-ts-2
+    # The operator's proxy default is tag:k8s, which the OAuth client cannot mint and no
+    # grant covers. tag:k8s-operator is the tag members are already granted (policy.hujson).
+    tailscale.com/tags: "tag:k8s-operator"
+spec:
+  type: LoadBalancer
+  loadBalancerClass: tailscale
+  selector:
+    app: pihole-secondary
+  ports:
+    - name: dns-udp
+      port: 53
+      targetPort: 53
+      protocol: UDP
+    - name: dns-tcp
+      port: 53
+      targetPort: 53
+      protocol: TCP

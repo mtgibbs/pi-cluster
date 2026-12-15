@@ -3,3 +3,4 @@ kind: Kustomization
 resources:
   - proxyclass.yaml
   - connector.yaml
+  - pihole-tailnet.yaml
