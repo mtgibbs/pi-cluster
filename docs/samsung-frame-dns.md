@@ -128,6 +128,6 @@ updates → re-add (or re-run the Job). Remove the line from `deny-regex.txt` in
 ## Open questions for Matt
 1. Frame in **Default** (YouTube blackout applies) or **`adults`** (exempt, like the LG)?
 2. Reserve **`192.168.1.159`**? Also there's an unrelated UDM client `frame` (`90:82:c3:9b:56:f7`, last
-   seen ~2026-11-27, DHCP) — an earlier Frame / different device? The research notes say the Wi-Fi MAC
+   seen ~2026-11-28, DHCP) — an earlier Frame / different device? The research notes say the Wi-Fi MAC
    is `a0:d7:f3:…`; if the TV can rotate/randomise MACs, that entry shows how.
 3. Enable the optional `osb-apps.samsungqbe.com` deny after the on-TV test?
