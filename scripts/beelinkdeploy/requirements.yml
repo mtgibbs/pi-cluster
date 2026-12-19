@@ -5,7 +5,7 @@
 # requirements.yml as class X (laptop deploy) anyway, so the mismatch cannot slip through unnoticed.
 collections:
   - name: community.docker
-    version: 5.4.1
+    version: 5.4.2
   - name: community.general
     version: 14.1.0
   - name: ansible.posix
