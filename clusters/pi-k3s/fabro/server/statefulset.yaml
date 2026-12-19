@@ -114,7 +114,7 @@ spec:
         # Runs as uid 1000, `privileged` only within the pod's user namespace (see the
         # securityContext comment): not privileged on the node.
         - name: dind
-          image: docker:29.10.1-dind-rootless
+          image: docker:29.10.2-dind-rootless
           env:
             - name: DOCKER_TLS_CERTDIR
               value: ""
